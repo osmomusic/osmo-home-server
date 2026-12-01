@@ -684,7 +684,8 @@ function renderDevList() {
     '<div class="small">' + esc([d.categoryLabel, d.vendor, d.model].filter(Boolean).join(' · ')) + (d.randomMac ? ' · כתובת MAC פרטית' : '') + '</div>' +
     '<div class="seen">' + d.seenBy.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div></div>' +
     '<div class="dev-side"><div class="mono">' + esc(d.ip) + '</div><div class="small mono">' + esc(d.mac || '') + '</div>' +
-    (d.mac ? '<button class="btn sm" data-act="dev-edit" data-mac="' + esc(d.mac) + '">שם וסוג</button>' : '') + '</div></div>').join('')
+    '<div class="row" style="gap:6px;justify-content:flex-end"><button class="btn sm primary" data-act="dev-connect" data-ip="' + esc(d.ip) + '">התחבר</button>' +
+    (d.mac ? '<button class="btn sm" data-act="dev-edit" data-mac="' + esc(d.mac) + '">שם וסוג</button>' : '') + '</div></div></div>').join('')
     : '<div class="empty">אין מכשירים בקטגוריה הזו.</div>';
 }
 
@@ -826,7 +827,6 @@ function renderMapDetail() {
   const d = S.map.sel && S.net.devices.find((x) => x.ip === S.map.sel);
   if (!d) { el.innerHTML = ''; el.hidden = true; return; }
   el.hidden = false;
-  const web = ['router', 'nas', 'printer', 'camera', 'switch'].includes(d.category);
   el.innerHTML = '<div class="dev-row" style="border:none;padding:0">' + avatar(d.category, 52) +
     '<div style="min-width:0"><div class="dev-name" style="font-size:17px">' + esc(d.name || 'מכשיר ללא שם') + '</div>' +
     '<div class="small">' + esc([d.categoryLabel, d.vendor, d.model].filter(Boolean).join(' · ')) + '</div>' +
@@ -835,11 +835,50 @@ function renderMapDetail() {
     '<div class="tiles" style="margin-top:4px"><div class="tile"><span class="small">כתובת IP</span><b class="mono" style="font-size:15px">' + esc(d.ip) + '</b></div>' +
     '<div class="tile"><span class="small">MAC</span><b class="mono" style="font-size:13px">' + esc(d.mac || '—') + '</b></div></div>' +
     '<div class="seen">' + d.seenBy.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' +
-    '<div class="row">' + (d.mac ? '<button class="btn primary sm" data-act="dev-edit" data-mac="' + esc(d.mac) + '">שם, סוג וחדר</button>' : '') +
-    (web ? '<a class="btn sm" href="http://' + esc(d.ip) + '" target="_blank" rel="noopener">פתח את ממשק המכשיר ↗</a>' : '') + '</div>';
+    '<div class="row"><button class="btn primary sm" data-act="dev-connect" data-ip="' + esc(d.ip) + '">התחבר</button>' + (d.mac ? '<button class="btn sm" data-act="dev-edit" data-mac="' + esc(d.mac) + '">שם, סוג וחדר</button>' : '') + '</div>';
   if (window.innerWidth < 760) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
+
+// ---------- התחברות למכשיר ----------
+const CONNECT_ICON = {
+  web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  rdp: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  vnc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 9l3 3-3 3M13 15h3"/>',
+  ssh: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>',
+  smb: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  rtsp: '<path d="M3 8h12v8H3z"/><path d="M15 11l6-3v8l-6-3"/>'
+};
+function isHomeNetwork() {
+  const h = location.hostname;
+  return h === 'localhost' || h === '127.0.0.1' || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) || location.protocol === 'file:';
+}
+async function connectModal(ip) {
+  const d = (S.net && S.net.devices.find((x) => x.ip === ip)) || { ip, name: ip, category: 'unknown' };
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><div class="dev-row" style="border:none;padding:0">' + avatar(d.category, 48) +
+    '<div><h3>התחברות ל' + esc(d.name || d.ip) + '</h3><div class="small mono">' + esc(d.ip) + '</div></div></div>' +
+    '<div id="cx-body"><div class="empty">בודק אילו דרכי חיבור פתוחות במכשיר…</div></div>' +
+    '<button type="button" class="btn" data-close>סגור</button></div>';
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
+  document.body.appendChild(bg);
+  const body = $('#cx-body', bg);
+  let r;
+  try { r = await api('GET', '/api/network/' + encodeURIComponent(ip) + '/connect'); } catch (e) { body.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; return; }
+  const icon = (k) => '<span class="av" style="width:40px;height:40px;background:var(--accent-soft)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#008069" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (CONNECT_ICON[k] || CONNECT_ICON.web) + '</svg></span>';
+  const item = (o) => {
+    const sub = '<span class="small mono" dir="ltr" style="display:block;text-align:right">' + esc(o.url || o.copy || ('פורט ' + o.port)) + '</span>' + (o.hint ? '<span class="small" style="display:block">' + esc(o.hint) + '</span>' : '');
+    if (o.download) return '<a class="cx" href="' + esc(o.download) + '" download>' + icon(o.kind) + '<span><b>' + esc(o.label) + '</b>' + sub + '</span><span class="cx-go">הורד ופתח</span></a>';
+    if (o.url) return '<a class="cx" href="' + esc(o.url) + '" target="_blank" rel="noopener">' + icon(o.kind) + '<span><b>' + esc(o.label) + '</b>' + sub + '</span><span class="cx-go">פתח ↗</span></a>' +
+      (o.copy ? '<button class="cx cx-sub" data-act="cx-copy" data-copy="' + esc(o.copy) + '"><span></span><span class="small">או העתק את הפקודה: <span class="mono">' + esc(o.copy) + '</span></span><span class="cx-go">העתק</span></button>' : '');
+    return '<button class="cx" data-act="cx-copy" data-copy="' + esc(o.copy) + '">' + icon(o.kind) + '<span><b>' + esc(o.label) + '</b>' + sub + '</span><span class="cx-go">העתק</span></button>';
+  };
+  body.innerHTML = (r.options.length ? '<div class="cx-list">' + r.options.map(item).join('') + '</div>'
+    : '<div class="lines">המכשיר לא פותח אף דרך חיבור מוכרת (ממשק ווב, שולחן עבודה מרוחק, SSH, תיקיות משותפות או וידאו).<br>' +
+      (['iot', 'media', 'phone'].includes(r.category) ? 'מכשירי בית חכם, טלוויזיות וטלפונים נשלטים בדרך כלל רק מהאפליקציה של היצרן.' : 'אם זה מחשב Windows – הפעל בו "שולחן עבודה מרוחק" בהגדרות.') + '</div>') +
+    (isHomeNetwork() ? '' : '<div class="banner info" style="margin-top:10px"><div>אתה מחוץ לרשת הביתית. כדי שהחיבורים יעבדו מבחוץ, הטלפון צריך להיות מחובר ל-Tailscale והשרת צריך לשתף את הרשת הביתית (Subnet router).</div></div>');
+}
 // ---------- גישה מרחוק ללוח הבקרה בלבד ----------
 async function loadRemoteAccess() {
   const tok = S.token;
@@ -925,6 +964,10 @@ const actions = {
     el.disabled = true;
     await api('POST', '/api/computers/' + encodeURIComponent(S.pc) + '/kill', { pid: Number(el.dataset.pid) });
     toast(name + ' נסגר');
+  },
+  'dev-connect'(el) { connectModal(el.dataset.ip); },
+  async 'cx-copy'(el) {
+    try { await navigator.clipboard.writeText(el.dataset.copy); toast('הועתק: ' + el.dataset.copy); } catch { toast(el.dataset.copy); }
   },
   'map-view'(el) { S.map.view = el.dataset.view; S.map.focus = null; renderMap(); },
   'map-back'() { S.map.focus = null; renderNetMap(); },

@@ -460,3 +460,13 @@ table.list tbody tr:hover { background: #F5F6F6; }
 .map-detail { position: relative; }
 .map-detail [data-act=map-close] { position: absolute; top: 10px; left: 10px; }
 .map-detail .dev-row { padding-left: 36px !important; }
+
+/* ---------- התחברות למכשיר ---------- */
+.cx-list { display: flex; flex-direction: column; gap: 6px; }
+.cx { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff;
+  font: inherit; color: var(--text); text-align: right; cursor: pointer; text-decoration: none; min-height: 60px; }
+.cx:hover { background: #F5F6F6; border-color: var(--accent); text-decoration: none; color: var(--text); }
+.cx b { font-size: 15px; }
+.cx-go { font-size: 13px; font-weight: 700; color: var(--accent-dark); white-space: nowrap; }
+.cx-sub { min-height: 40px; padding: 6px 12px; margin-top: -4px; border-style: dashed; }
+.dev-side .row .btn.sm { min-height: 34px; }

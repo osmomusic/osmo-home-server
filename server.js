@@ -224,6 +224,11 @@ route('POST', '/api/network/label', 'user', (req, res, p, body) => {
   network.setLabel(body);
   return { ok: true };
 });
+route('GET', '/api/network/:ip/connect', 'user', (req, res, p) => network.connectOptions(p.ip));
+route('GET', '/api/network/:ip/rdp', 'user', (req, res, p) => {
+  const f = network.rdpFor(p.ip);
+  return { status: 200, raw: f.content, headers: { 'Content-Type': 'application/x-rdp', 'Content-Disposition': "attachment; filename=\"device.rdp\"; filename*=UTF-8''" + encodeURIComponent(f.name) + '.rdp' } };
+});
 route('GET', '/api/rooms', 'user', () => network.rooms());
 route('POST', '/api/rooms', 'user', (req, res, p, body) => network.roomAdd(body.name));
 route('DELETE', '/api/rooms/:name', 'user', (req, res, p) => network.roomRemove(p.name));
