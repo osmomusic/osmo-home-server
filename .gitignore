@@ -1,0 +1,4 @@
+config.json
+config.json.tmp
+events.json
+node_modules/

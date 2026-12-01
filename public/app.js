@@ -1,0 +1,683 @@
+'use strict';
+/* Osmo Home Server – ממשק הווב (Osmo Softwares) */
+
+// ---------- עזרים ----------
+const $ = (sel, root = document) => root.querySelector(sel);
+const app = $('#app');
+
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return '\u2066' + (n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i] + '\u2069';
+}
+function fmtNum(n) { return (Number(n) || 0).toLocaleString('he-IL'); }
+function fmtUptime(sec) {
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  return d ? d + ' ימים ו-' + h + ' שעות' : h + ' שעות ו-' + Math.floor((sec % 3600) / 60) + ' דק׳';
+}
+function timeAgo(t) {
+  if (!t) return '';
+  const s = Math.floor((Date.now() - new Date(t).getTime()) / 1000);
+  if (s < 60) return 'עכשיו';
+  if (s < 3600) return 'לפני ' + Math.floor(s / 60) + ' דק׳';
+  if (s < 86400) return 'לפני ' + Math.floor(s / 3600) + ' שעות';
+  const d = new Date(t);
+  return d.toLocaleDateString('he-IL') + ' ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+}
+function pct(used, total) { return total ? Math.round((used / total) * 100) : 0; }
+
+async function api(method, path, body) {
+  const opts = { method, headers: {}, credentials: 'same-origin' };
+  if (body !== undefined) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opts);
+  let data = null;
+  try { data = await r.json(); } catch { /* empty */ }
+  if (r.status === 401 && data && data.needLogin) {
+    showAuth();
+    throw new Error('צריך להתחבר מחדש');
+  }
+  if (!r.ok) throw new Error((data && data.error) || 'שגיאה ' + r.status);
+  return data;
+}
+
+function toast(text, bad) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (bad ? ' bad' : '');
+  el.textContent = text;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), bad ? 7000 : 3500);
+}
+
+function confirmBox(title, text, okLabel = 'אישור', danger = true) {
+  return new Promise((resolve) => {
+    const bg = document.createElement('div');
+    bg.className = 'modal-bg';
+    bg.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><h3>' + esc(title) + '</h3><p>' + esc(text) + '</p>' +
+      '<div class="row" style="justify-content:flex-start"><button class="btn ' + (danger ? 'danger' : 'primary') + '" data-r="1">' + esc(okLabel) + '</button>' +
+      '<button class="btn" data-r="0">ביטול</button></div></div>';
+    bg.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-r]');
+      if (b || e.target === bg) { bg.remove(); resolve(!!(b && b.dataset.r === '1')); }
+    });
+    document.body.appendChild(bg);
+    $('[data-r="1"]', bg).focus();
+  });
+}
+
+function formData(form) {
+  const out = {};
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    if (el.type === 'checkbox') out[el.name] = el.checked;
+    else out[el.name] = el.value;
+  }
+  return out;
+}
+
+const icons = {
+  cloud: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7CC4FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/></svg>',
+  shield: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFB168" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
+  lock: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B79CFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  warn: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFB168" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:2px"><path d="M12 3l10 18H2z"/><path d="M12 10v5"/><path d="M12 18h.01"/></svg>'
+};
+
+// ---------- מצב ----------
+const S = {
+  session: null,
+  page: '',
+  token: 0,          // מתחלף בכל מעבר עמוד – עוצר רענונים של העמוד הקודם
+  timers: [],
+  pc: 'local',
+  procFilter: '',
+  lastProcs: null,
+  computers: []
+};
+
+function clearTimers() {
+  S.timers.forEach(clearTimeout);
+  S.timers = [];
+}
+function every(ms, fn) {
+  const tok = S.token;
+  const loop = async () => {
+    if (tok !== S.token) return;
+    try { await fn(); } catch { /* מוצג בעמוד */ }
+    if (tok === S.token) S.timers.push(setTimeout(loop, ms));
+  };
+  loop();
+}
+
+// ---------- כניסה ----------
+async function boot() {
+  try {
+    S.session = await api('GET', '/api/session');
+  } catch (e) {
+    app.innerHTML = '<div class="boot">השרת לא עונה: ' + esc(e.message) + '</div>';
+    return;
+  }
+  if (!S.session.loggedIn) return showAuth();
+  shell();
+  route();
+}
+
+function showAuth() {
+  clearTimers();
+  S.token++;
+  const s = S.session || {};
+  let inner;
+  if (s.needsSetup && s.canSetup) {
+    inner = '<h1>ברוך הבא ל-Osmo Home Server</h1><p class="sub">צור סיסמת כניסה. איתה תיכנס מכל מכשיר – בבית או מרחוק.</p>' +
+      '<form data-form="setup" class="form-col">' +
+      '<label class="f">שם השרת<input class="i" name="name" value="' + esc(s.name || '') + '" maxlength="40"></label>' +
+      '<label class="f">סיסמה (לפחות 8 תווים)<input class="i ltr" type="password" name="password" minlength="8" required autocomplete="new-password"></label>' +
+      '<label class="f">שוב את הסיסמה<input class="i ltr" type="password" name="password2" minlength="8" required autocomplete="new-password"></label>' +
+      '<button class="btn primary">צור סיסמה והיכנס</button></form>';
+  } else if (s.needsSetup) {
+    inner = '<h1>עוד לא הוגדרה סיסמה</h1><p class="sub" style="line-height:1.7">מטעמי אבטחה, את הסיסמה הראשונה יוצרים רק מהמחשב שעליו רץ השרת.<br>פתח שם בדפדפן: <span class="mono">http://localhost:8420</span></p>';
+  } else {
+    inner = '<h1>כניסה</h1><p class="sub">' + esc(s.name || 'Osmo Home Server') + '</p>' +
+      '<form data-form="login" class="form-col">' +
+      '<label class="f">סיסמה<input class="i ltr" type="password" name="password" required autofocus autocomplete="current-password"></label>' +
+      '<button class="btn primary">היכנס</button></form>';
+  }
+  app.innerHTML = '<div class="auth"><div class="card"><div class="logo" style="padding:0"><i>O</i>Osmo <span>Home</span></div>' + inner +
+    '<div class="small">Osmo Softwares · גרסה ' + esc(s.version || '') + '</div></div></div>';
+  const first = $('input[type=password]', app);
+  if (first) first.focus();
+}
+
+// ---------- מבנה ----------
+const PAGES = [
+  ['dashboard', 'לוח בקרה'],
+  ['adguard', 'חסימת פרסומות'],
+  ['remote', 'גישה מרחוק'],
+  ['ports', 'פורטים בנתב'],
+  ['computers', 'מחשבים ברשת'],
+  ['settings', 'הגדרות']
+];
+
+function shell() {
+  app.innerHTML = '<div class="layout"><nav class="side" aria-label="תפריט">' +
+    '<div class="logo"><i>O</i>Osmo <span>Home</span></div><div class="nav">' +
+    PAGES.map(([id, label]) => '<a href="#/' + id + '" data-nav="' + id + '">' + label + '</a>').join('') +
+    '</div><div class="spacer"></div><a class="ext" id="cloud-link" href="#" target="_blank" rel="noopener" hidden>פתח את הענן ↗</a>' +
+    '<button class="btn sm" data-act="logout" style="margin:8px 10px 0">התנתק</button>' +
+    '<div class="foot">Osmo Softwares · גרסה ' + esc(S.session.version) + '</div></nav>' +
+    '<main class="main" id="main"></main></div>';
+}
+
+function route() {
+  const id = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?')[0];
+  const page = PAGES.find((p) => p[0] === id) ? id : 'dashboard';
+  clearTimers();
+  S.token++;
+  S.page = page;
+  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page));
+  const main = $('#main');
+  if (!main) return;
+  main.innerHTML = '<div class="empty">טוען…</div>';
+  ({ dashboard, adguard: adguardPage, remote, ports, computers: computersPage, settings })[page](main);
+}
+window.addEventListener('hashchange', () => { if (S.session && S.session.loggedIn !== false) route(); });
+
+// ---------- לוח בקרה ----------
+function dashboard(main) {
+  main.innerHTML = '<div class="head"><div><h1>' + esc(S.session.name) + '</h1><div class="sub" id="d-status">בודק שירותים…</div></div>' +
+    '<div class="row"><button class="btn" data-act="refresh">רענן</button></div></div>' +
+    '<div class="grid3"><section class="card" id="d-nc"></section><section class="card" id="d-ag"></section><section class="card" id="d-ts"></section></div>' +
+    '<section class="card" id="d-sys"></section>' +
+    '<div class="grid2"><section class="card" id="d-dev"></section><section class="card" id="d-ev"></section></div>';
+  every(15000, loadOverview);
+}
+
+async function loadOverview() {
+  const tok = S.token;
+  const o = await api('GET', '/api/overview');
+  if (tok !== S.token) return;
+  renderNc(o.nextcloud);
+  renderAg(o.adguard);
+  renderTs(o.tailscale);
+  renderSys(o.system);
+  renderDevices(o.tailscale);
+  renderEvents(o.events);
+  const okCount = [o.nextcloud.ok && o.nextcloud.data.configured, o.adguard.ok, o.tailscale.ok && o.tailscale.data.connected].filter(Boolean).length;
+  $('#d-status').innerHTML = '<span class="pill" style="color:' + (okCount === 3 ? '#9FE3B8' : '#FFD7A8') + '"><span class="dot' + (okCount === 3 ? '' : ' bad') + '"></span>' +
+    (okCount === 3 ? 'כל 3 השירותים פועלים · הרשת מוגנת' : okCount + ' מתוך 3 שירותים פועלים') + '</span>';
+  const cl = $('#cloud-link');
+  if (cl && o.nextcloud.ok && o.nextcloud.data.url) { cl.href = o.nextcloud.data.url; cl.hidden = false; }
+}
+
+function cardHead(icon, title, badge) {
+  return '<div class="card-top"><div class="card-title">' + icon + title + '</div>' + badge + '</div>';
+}
+function badge(kind, text) { return '<span class="badge ' + kind + '">' + esc(text) + '</span>'; }
+function notReady(r, what) {
+  if (r.notConfigured) return '<div class="lines">' + esc(what) + ' עוד לא מוגדר.</div><a href="#/settings">להגדרות ←</a>';
+  if (r.notInstalled) return '<div class="lines">' + esc(r.error) + '.</div><a href="https://tailscale.com/download/windows" target="_blank" rel="noopener">הורדת Tailscale ↗</a>';
+  return '<div class="err">' + esc(r.error) + '</div><a href="#/settings">בדוק את ההגדרות ←</a>';
+}
+
+function renderNc(r) {
+  const el = $('#d-nc');
+  if (!r.ok) { el.innerHTML = cardHead(icons.cloud, 'ענן קבצים', badge('bad', 'לא זמין')) + '<div class="small">Nextcloud</div>' + notReady(r, 'Nextcloud'); return; }
+  const d = r.data;
+  if (!d.configured) { el.innerHTML = cardHead(icons.cloud, 'ענן קבצים', badge('off', 'לא מוגדר')) + '<div class="small">Nextcloud</div><div class="lines">הזן את כתובת ה-Nextcloud שלך בהגדרות.</div><a href="#/settings">להגדרות ←</a>'; return; }
+  let extra = '';
+  if (d.info && !d.info.error) {
+    extra = '<div class="stats"><div class="stat"><b>' + fmtNum(d.info.files) + '</b><span>קבצים</span></div>' +
+      '<div class="stat"><b>' + fmtBytes(d.info.freeSpace) + '</b><span>מקום פנוי</span></div></div>';
+  } else if (d.info && d.info.error) {
+    extra = '<div class="small">' + esc(d.info.error) + '</div>';
+  }
+  el.innerHTML = cardHead(icons.cloud, 'ענן קבצים', d.maintenance ? badge('warn', 'מצב תחזוקה') : badge('ok', 'פועל')) +
+    '<div class="small">Nextcloud ' + esc(d.version) + '</div>' + extra +
+    '<a href="' + esc(d.url) + '" target="_blank" rel="noopener">פתח את הענן ↗</a>';
+}
+
+function renderAg(r) {
+  const el = $('#d-ag');
+  if (!r.ok) { el.innerHTML = cardHead(icons.shield, 'חסימת פרסומות', badge('bad', 'לא זמין')) + '<div class="small">AdGuard Home</div>' + notReady(r, 'AdGuard Home'); return; }
+  const d = r.data;
+  const topC = d.topClients[0];
+  const topB = d.topBlocked[0];
+  el.innerHTML = cardHead(icons.shield, 'חסימת פרסומות', d.protection ? badge('ok', 'מגן') : badge('warn', 'מושבת')) +
+    '<div class="small">AdGuard Home <span dir="ltr">' + esc(d.version) + '</span> · ב-' + d.periodHours + ' השעות האחרונות</div>' +
+    '<div class="stats"><div class="stat"><b>' + fmtNum(d.queries) + '</b><span>בקשות</span></div>' +
+    '<div class="stat"><b style="color:var(--orange)">' + d.blockedPct + '%</b><span>נחסמו</span></div></div>' +
+    '<div class="lines">' + (topC ? 'הכי פעיל: <span class="mono">' + esc(topC.name) + '</span><br>' : '') +
+    (topB ? 'נחסם הכי הרבה: <span class="mono">' + esc(topB.name) + '</span>' : '') + '</div>' +
+    '<a href="#/adguard">פרטים ושליטה ←</a>';
+}
+
+function renderTs(r) {
+  const el = $('#d-ts');
+  if (!r.ok) { el.innerHTML = cardHead(icons.lock, 'גישה מרחוק', badge('bad', 'לא זמין')) + '<div class="small">Tailscale</div>' + notReady(r, 'Tailscale'); return; }
+  const d = r.data;
+  const away = d.peers.filter((p) => p.online).length;
+  el.innerHTML = cardHead(icons.lock, 'גישה מרחוק', d.connected ? badge('ok', 'מחובר') : badge('warn', d.state || 'מנותק')) +
+    '<div class="small">Tailscale · מוצפן WireGuard · בלי פורטים פתוחים</div>' +
+    '<div class="stats"><div class="stat"><b>' + (d.peers.length + 1) + '</b><span>מכשירים ברשת</span></div>' +
+    '<div class="stat"><b style="color:var(--purple)">' + away + '</b><span>מחוברים עכשיו</span></div></div>' +
+    '<div class="lines">כתובת השרת: <span class="mono">' + esc(d.self.ip || '—') + '</span></div>' +
+    '<a href="#/remote">כל המכשירים ←</a>';
+}
+
+function renderSys(r) {
+  const el = $('#d-sys');
+  if (!r.ok) { el.innerHTML = '<h2>המחשב הזה</h2><div class="err">' + esc(r.error) + '</div>'; return; }
+  const d = r.data;
+  const memUsed = d.mem.total - d.mem.free;
+  el.innerHTML = '<div class="card-top"><h2 style="margin:0">' + esc(d.hostname) + '</h2><span class="small">' + esc(d.os) + ' · פועל ' + fmtUptime(d.uptime) + ' · IP ברשת: <span class="mono">' + esc(d.lanIp || '—') + '</span></span></div>' +
+    '<div class="tiles"><div class="tile"><span class="small">מעבד</span><b>' + d.cpu + '%</b></div>' +
+    '<div class="tile"><span class="small">זיכרון</span><b>' + fmtBytes(memUsed) + '</b> <span class="small" style="display:inline">/ ' + fmtBytes(d.mem.total) + '</span></div>' +
+    d.disks.map((k) => '<div class="tile"><span class="small">דיסק ' + esc(k.name) + ' · פנוי ' + fmtBytes(k.free) + '</span><b>' + pct(k.total - k.free, k.total) + '%</b>' +
+      '<div class="bar" style="margin-top:6px"><i style="width:' + pct(k.total - k.free, k.total) + '%"></i></div></div>').join('') + '</div>';
+}
+
+function renderDevices(r) {
+  const el = $('#d-dev');
+  if (!r.ok) { el.innerHTML = '<h2>מכשירים</h2><div class="empty">Tailscale לא זמין – אין רשימת מכשירים.</div>'; return; }
+  const peers = r.data.peers.slice(0, 6);
+  el.innerHTML = '<h2>מכשירים</h2><div class="listrows">' + (peers.length ? peers.map((p) =>
+    '<div><span>' + esc(p.name) + ' <span class="small">' + esc(p.os) + '</span></span><span style="color:' + (p.online ? 'var(--ok)' : 'var(--muted)') + '">' +
+    (p.online ? 'מחובר' + (p.direct ? ' · ישיר' : ' · דרך ממסר') : 'נראה ' + timeAgo(p.lastSeen)) + '</span></div>').join('')
+    : '<div class="empty">עוד אין מכשירים נוספים ברשת ה-Tailscale.</div>') + '</div>';
+}
+
+function renderEvents(list) {
+  const el = $('#d-ev');
+  el.innerHTML = '<h2>פעילות אחרונה</h2><div class="listrows">' + (list.length ? list.slice(0, 6).map((e) =>
+    '<div><span>' + esc(e.text) + '</span><span class="small" style="white-space:nowrap">' + timeAgo(e.t) + '</span></div>').join('')
+    : '<div class="empty">עוד אין פעילות.</div>') + '</div>';
+}
+
+// ---------- חסימת פרסומות ----------
+function adguardPage(main) {
+  main.innerHTML = '<div class="head"><div><h1>חסימת פרסומות</h1><div class="sub">AdGuard Home</div></div><div class="row" id="ag-actions"></div></div><div id="ag-body"><div class="empty">טוען…</div></div>';
+  every(20000, async () => {
+    const tok = S.token;
+    let d;
+    try { d = await api('GET', '/api/adguard'); } catch (e) {
+      if (tok === S.token) $('#ag-body').innerHTML = '<section class="card"><div class="err">' + esc(e.message) + '</div><a href="#/settings">להגדרות ←</a></section>';
+      return;
+    }
+    if (tok !== S.token) return;
+    $('#ag-actions').innerHTML = '<button class="btn ' + (d.protection ? 'danger' : 'primary') + '" data-act="ag-toggle" data-on="' + (d.protection ? '0' : '1') + '">' +
+      (d.protection ? 'השבת חסימה' : 'הפעל חסימה') + '</button><a class="btn" href="' + esc(d.url) + '" target="_blank" rel="noopener">פתח את AdGuard ↗</a>';
+    const topList = (title, arr) => '<section class="card"><h2>' + title + '</h2><div class="listrows">' +
+      (arr.length ? arr.map((x) => '<div><span class="mono" style="text-align:left">' + esc(x.name) + '</span><span>' + fmtNum(x.count) + '</span></div>').join('') : '<div class="empty">אין נתונים</div>') + '</div></section>';
+    $('#ag-body').innerHTML = '<section class="card"><div class="tiles">' +
+      '<div class="tile"><span class="small">מצב</span><b style="color:' + (d.protection ? 'var(--ok)' : 'var(--orange)') + '">' + (d.protection ? 'מגן' : 'מושבת') + '</b></div>' +
+      '<div class="tile"><span class="small">בקשות DNS (' + d.periodHours + ' ש׳)</span><b>' + fmtNum(d.queries) + '</b></div>' +
+      '<div class="tile"><span class="small">נחסמו</span><b>' + fmtNum(d.blocked) + ' (' + d.blockedPct + '%)</b></div>' +
+      '<div class="tile"><span class="small">זמן תגובה ממוצע</span><b>' + d.avgMs + ' ms</b></div></div></section>' +
+      '<div class="grid3" style="margin-top:18px">' + topList('נחסמו הכי הרבה', d.topBlocked) + topList('המכשירים הכי פעילים', d.topClients) + topList('האתרים הכי מבוקשים', d.topQueried) + '</div>';
+  });
+}
+
+// ---------- גישה מרחוק ----------
+function remote(main) {
+  main.innerHTML = '<div class="head"><div><h1>גישה מרחוק</h1><div class="sub">Tailscale – רשת פרטית מוצפנת בין המכשירים שלך</div></div></div><div id="ts-body"><div class="empty">טוען…</div></div>';
+  every(15000, async () => {
+    const tok = S.token;
+    let d;
+    try { d = await api('GET', '/api/tailscale'); } catch (e) {
+      if (tok === S.token) $('#ts-body').innerHTML = '<section class="card"><div class="err">' + esc(e.message) + '</div>' +
+        '<div class="lines">התקן את Tailscale על המחשב הזה ועל הטלפון, והתחבר לאותו חשבון.</div><a href="https://tailscale.com/download" target="_blank" rel="noopener">הורדת Tailscale ↗</a></section>';
+      return;
+    }
+    if (tok !== S.token) return;
+    const port = location.port || '8420';
+    $('#ts-body').innerHTML = '<div class="banner info">' + icons.lock + '<div>מכל מכשיר שמחובר ל-Tailscale (גם מחוץ לבית) אפשר לפתוח את הלוח הזה בכתובת: ' +
+      '<span class="mono">http://' + esc(d.self.ip) + ':' + esc(port) + '</span>' + (d.self.dns ? ' או <span class="mono">http://' + esc(d.self.dns) + ':' + esc(port) + '</span>' : '') + '</div></div>' +
+      '<section class="card" style="margin-top:18px"><h2>מכשירים ברשת' + (d.tailnet ? ' · <span class="small">' + esc(d.tailnet) + '</span>' : '') + '</h2><div class="table-wrap"><table class="list"><thead><tr>' +
+      '<th>שם</th><th>מערכת</th><th class="num">כתובת</th><th>מצב</th><th>חיבור</th></tr></thead><tbody>' +
+      '<tr><td><b>' + esc(d.self.name) + '</b> <span class="small">(השרת)</span></td><td></td><td class="num mono">' + esc(d.self.ip) + '</td><td>' + badge(d.connected ? 'ok' : 'warn', d.connected ? 'מחובר' : d.state) + '</td><td></td></tr>' +
+      d.peers.map((p) => '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.os) + '</td><td class="num mono">' + esc(p.ip) + '</td><td>' +
+        (p.online ? badge('ok', 'מחובר') : badge('off', 'נראה ' + timeAgo(p.lastSeen))) + '</td><td class="small">' +
+        (p.online ? (p.direct ? 'ישיר' : 'דרך ממסר ' + esc(p.relay)) : '') + '</td></tr>').join('') +
+      '</tbody></table></div></section>';
+  });
+}
+
+// ---------- פורטים בנתב ----------
+async function ports(main, force) {
+  main.innerHTML = '<div class="head"><div><h1>פורטים בנתב</h1><div class="sub" id="pt-sub">מחפש את הנתב ברשת (UPnP)…</div></div>' +
+    '<button class="btn" data-act="ports-refresh">חפש שוב</button></div><div id="pt-body"></div>';
+  const tok = S.token;
+  let d;
+  let pcs = [];
+  try {
+    [d, pcs] = await Promise.all([api('GET', '/api/ports' + (force ? '?refresh=1' : '')), api('GET', '/api/computers').catch(() => [])]);
+  } catch (e) {
+    if (tok === S.token) $('#pt-body').innerHTML = '<section class="card"><div class="err">' + esc(e.message) + '</div></section>';
+    return;
+  }
+  if (tok !== S.token) return;
+  const body = $('#pt-body');
+  if (!d.available) {
+    $('#pt-sub').textContent = 'לא נמצא נתב שמאפשר שליטה';
+    body.innerHTML = '<section class="card"><h2>' + esc(d.reason) + '</h2><div class="lines">' +
+      'כדי לפתוח פורטים מכאן צריך להפעיל UPnP בהגדרות הנתב (בדרך כלל בכתובת 192.168.1.1 או 10.0.0.138, תחת "UPnP" או "NAT").<br>' +
+      'אפשר תמיד לפתוח פורט ידנית בממשק של הנתב – תחת "Port Forwarding" / "הפניית פורטים".<br>' +
+      '<b>ולרוב בכלל לא צריך:</b> לגישה שלך מבחוץ Tailscale עובד בלי שום פורט פתוח.</div></section>';
+    return;
+  }
+  $('#pt-sub').innerHTML = 'נתב: ' + esc(d.router.name) + ' · <span class="mono">' + esc(d.router.ip) + '</span>' +
+    (d.externalIp ? ' · IP חיצוני: <span class="mono">' + esc(d.externalIp) + '</span>' : '');
+  const lan = pcs.filter((c) => c.lanIp);
+  const options = lan.map((c) => '<option value="' + esc(c.lanIp) + '">' + esc(c.name) + ' · ' + esc(c.lanIp) + '</option>').join('');
+  body.innerHTML =
+    (d.behindNat ? '<div class="banner warn" style="margin-bottom:18px">' + icons.warn + '<div><strong>הנתב מקבל כתובת פרטית (' + esc(d.externalIp) + ').</strong> כנראה יש נתב נוסף לפניו או שהספק משתמש ב-CGNAT – פורט שתפתח כאן לא יהיה נגיש מהאינטרנט. Tailscale עדיין יעבוד.</div></div>' : '') +
+    '<div class="banner warn">' + icons.warn + '<div><strong>כל פורט פתוח חשוף לכל האינטרנט.</strong> לגישה שלך עדיף Tailscale (בלי פורטים פתוחים). פתח פורט רק לשירות שחייב להיות ציבורי, למשל שרת משחק לחברים. לעולם אל תפתח את 3389 (שולחן עבודה מרוחק).</div></div>' +
+    '<section class="card" style="margin-top:18px"><h2>פתיחת פורט חדש</h2><form data-form="port-add" class="form">' +
+    '<label class="f">שם<input class="i" name="name" required maxlength="40" placeholder="שרת Minecraft" style="width:170px"></label>' +
+    '<label class="f">פורט חיצוני<input class="i ltr" name="externalPort" type="number" min="1" max="65535" required style="width:110px"></label>' +
+    '<label class="f">מחשב ברשת<select class="i" name="internalClient" style="width:220px">' + options + '<option value="">כתובת אחרת…</option></select></label>' +
+    '<label class="f">כתובת אחרת<input class="i ltr" name="customIp" placeholder="192.168.1.33" style="width:140px"></label>' +
+    '<label class="f">פורט פנימי<input class="i ltr" name="internalPort" type="number" min="1" max="65535" placeholder="כמו החיצוני" style="width:110px"></label>' +
+    '<label class="f">פרוטוקול<select class="i" name="protocol" style="width:110px"><option value="TCP">TCP</option><option value="UDP">UDP</option><option value="BOTH">שניהם</option></select></label>' +
+    '<button class="btn primary">פתח פורט</button></form></section>' +
+    '<section class="card" style="margin-top:18px"><h2>כללים פעילים בנתב</h2><div class="table-wrap"><table class="list"><thead><tr>' +
+    '<th>שם</th><th class="num">פורט חיצוני</th><th>יעד ברשת</th><th>פרוטוקול</th><th>מצב</th><th></th></tr></thead><tbody>' +
+    (d.mappings.length ? d.mappings.map((m) => '<tr><td>' + esc((m.ours ? m.description.replace(/^Osmo: /, '') : m.description) || '—') + (m.ours ? '' : ' <span class="small">(לא נוצר כאן)</span>') + '</td>' +
+      '<td class="num mono">' + m.externalPort + '</td><td><span class="mono">' + esc(m.internalClient) + ':' + m.internalPort + '</span></td><td>' + esc(m.protocol) + '</td>' +
+      '<td>' + (m.enabled ? badge('ok', 'פתוח') : badge('off', 'סגור')) + '</td><td><div class="row" style="flex-wrap:nowrap">' +
+      '<button class="btn sm" data-act="port-toggle" data-port="' + m.externalPort + '" data-proto="' + esc(m.protocol) + '" data-on="' + (m.enabled ? '0' : '1') + '">' + (m.enabled ? 'סגור' : 'פתח') + '</button>' +
+      '<button class="btn sm danger" data-act="port-del" data-port="' + m.externalPort + '" data-proto="' + esc(m.protocol) + '">מחק</button></div></td></tr>').join('')
+      : '<tr><td colspan="6" class="empty">אין פורטים פתוחים בנתב. מצוין.</td></tr>') +
+    '</tbody></table></div></section>';
+}
+
+// ---------- מחשבים ברשת ----------
+async function computersPage(main) {
+  main.innerHTML = '<div class="head"><div><h1>מחשבים ברשת</h1><div class="sub">מחשבים שמריצים את Osmo Home Server · זמינים גם מרחוק דרך Tailscale</div></div>' +
+    '<button class="btn" data-act="pc-add">+ הוסף מחשב</button></div><div class="pcs"><div class="pc-list" id="pc-list"></div><div class="pc-detail">' +
+    '<section class="card" id="pc-info"><div class="empty">טוען…</div></section>' +
+    '<section class="card"><div class="card-top"><h2 style="margin:0">מנהל המשימות</h2><div class="row"><input class="i" id="proc-filter" placeholder="חיפוש תהליך…" style="height:36px;width:200px" value="' + esc(S.procFilter) + '"><span class="small" id="proc-meta"></span></div></div>' +
+    '<div class="table-wrap proc-scroll"><table class="list"><thead><tr><th>תהליך</th><th class="num">PID</th><th class="num">מעבד</th><th class="num">זיכרון</th><th></th></tr></thead><tbody id="proc-body"><tr><td colspan="5" class="empty">טוען…</td></tr></tbody></table></div></section>' +
+    '</div></div>';
+  $('#proc-filter').addEventListener('input', (e) => { S.procFilter = e.target.value; renderProcs(); });
+  try { S.computers = await api('GET', '/api/computers'); } catch (e) { toast(e.message, true); return; }
+  if (!S.computers.find((c) => c.id === S.pc)) S.pc = 'local';
+  renderPcList();
+  startPc();
+}
+
+function renderPcList() {
+  $('#pc-list').innerHTML = S.computers.map((c) => '<button class="pc' + (c.id === S.pc ? ' sel' : '') + '" data-act="pc-pick" data-id="' + esc(c.id) + '">' +
+    '<div class="n"><span>' + esc(c.name) + '</span><span class="dot" id="dot-' + esc(c.id) + '"></span></div>' +
+    '<div class="small" style="margin-top:4px">' + esc(c.lanIp || (c.url ? new URL(c.url).host : '')) + '</div></button>').join('');
+}
+
+function startPc() {
+  clearTimers();
+  S.token++;
+  S.lastProcs = null;
+  const id = S.pc;
+  const tok = S.token;
+  $('#pc-info').innerHTML = '<div class="empty">טוען…</div>';
+  $('#proc-body').innerHTML = '<tr><td colspan="5" class="empty">טוען…</td></tr>';
+  every(5000, async () => {
+    try {
+      const d = await api('GET', '/api/computers/' + id + '/system');
+      if (tok === S.token) renderPcInfo(id, d, null);
+    } catch (e) {
+      if (tok === S.token) renderPcInfo(id, null, e.message);
+    }
+  });
+  every(3000, async () => {
+    try {
+      const d = await api('GET', '/api/computers/' + id + '/processes');
+      if (tok !== S.token) return;
+      S.lastProcs = d;
+      renderProcs();
+    } catch (e) {
+      if (tok === S.token) $('#proc-body').innerHTML = '<tr><td colspan="5" class="err">' + esc(e.message) + '</td></tr>';
+    }
+  });
+}
+
+function renderPcInfo(id, d, error) {
+  const c = S.computers.find((x) => x.id === id) || {};
+  const dot = $('#dot-' + CSS.escape(id));
+  if (dot) dot.className = 'dot' + (error ? ' off' : '');
+  const actions = '<div class="row">' +
+    '<a class="btn primary" href="/api/computers/' + encodeURIComponent(id) + '/rdp" download>שולחן עבודה מרוחק</a>' +
+    '<button class="btn" data-act="pc-power" data-action="restart"' + (error ? ' disabled' : '') + '>הפעל מחדש</button>' +
+    '<button class="btn" data-act="pc-power" data-action="shutdown"' + (error ? ' disabled' : '') + '>כבה</button>' +
+    '<button class="btn" data-act="pc-power" data-action="cancel"' + (error ? ' disabled' : '') + '>בטל כיבוי</button>' +
+    (c.local ? '' : '<button class="btn" data-act="pc-wake"' + (c.mac ? '' : ' disabled title="צריך כתובת MAC"') + '>הדלק מרחוק (Wake-on-LAN)</button>' +
+      '<button class="btn danger" data-act="pc-remove">הסר מהרשימה</button>') + '</div>';
+  if (error) {
+    $('#pc-info').innerHTML = '<div class="card-top"><div><div style="font-size:20px;font-weight:800">' + esc(c.name) + '</div></div>' + badge('off', 'לא זמין') + '</div>' +
+      '<div class="err">' + esc(error) + '</div>' + actions;
+    return;
+  }
+  const used = d.mem.total - d.mem.free;
+  const sysDisk = d.disks.find((k) => /^C:?$|^\/$/.test(k.name)) || d.disks[0];
+  $('#pc-info').innerHTML = '<div class="card-top"><div><div style="font-size:20px;font-weight:800">' + esc(c.name) + '</div>' +
+    '<div class="small">' + esc(d.os) + ' · ' + esc(d.lanIp || '') + ' · פועל ' + fmtUptime(d.uptime) + '</div></div>' + badge('ok', 'פועל') + '</div>' +
+    '<div class="tiles"><div class="tile"><span class="small">מעבד · ' + d.cores + ' ליבות</span><b>' + d.cpu + '%</b></div>' +
+    '<div class="tile"><span class="small">זיכרון · מתוך ' + fmtBytes(d.mem.total) + '</span><b>' + fmtBytes(used) + '</b></div>' +
+    (sysDisk ? '<div class="tile"><span class="small">דיסק ' + esc(sysDisk.name) + ' · פנוי ' + fmtBytes(sysDisk.free) + '</span><b>' + pct(sysDisk.total - sysDisk.free, sysDisk.total) + '%</b></div>' : '') +
+    '</div>' + actions;
+}
+
+function renderProcs() {
+  const d = S.lastProcs;
+  const tb = $('#proc-body');
+  if (!d || !tb) return;
+  const f = S.procFilter.trim().toLowerCase();
+  const rows = d.processes.filter((p) => !f || p.name.toLowerCase().includes(f) || String(p.title).toLowerCase().includes(f)).slice(0, 150);
+  $('#proc-meta').textContent = d.count + ' תהליכים' + (d.warm ? '' : ' · מודד מעבד…');
+  tb.innerHTML = rows.length ? rows.map((p) => '<tr><td><span>' + esc(p.name) + '</span>' + (p.title ? ' <span class="small">' + esc(p.title.slice(0, 60)) + '</span>' : '') + '</td>' +
+    '<td class="num mono">' + p.pid + '</td><td class="num">' + p.cpu.toFixed(1) + '%</td><td class="num">' + fmtBytes(p.mem) + '</td>' +
+    '<td>' + (p.protected ? '<span class="small">מערכת</span>' : '<button class="btn sm danger" data-act="kill" data-pid="' + p.pid + '" data-name="' + esc(p.name) + '">סיים משימה</button>') + '</td></tr>').join('')
+    : '<tr><td colspan="5" class="empty">אין תהליכים תואמים</td></tr>';
+}
+
+function addPcModal() {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><h3>הוספת מחשב</h3>' +
+    '<p>על המחשב השני מתקינים את Osmo Home Server, נכנסים אצלו להגדרות ומעתיקים את "קוד הסוכן".</p>' +
+    '<form data-form="pc-add" class="form-col">' +
+    '<label class="f">שם<input class="i" name="name" required maxlength="60" placeholder="מחשב סטודיו"></label>' +
+    '<label class="f">כתובת (עדיף כתובת Tailscale)<input class="i ltr" name="url" required placeholder="http://100.101.102.103:8420"></label>' +
+    '<label class="f">קוד הסוכן<input class="i ltr" name="token" required></label>' +
+    '<label class="f">IP ברשת הביתית (לשולחן עבודה מרוחק ולפורטים)<input class="i ltr" name="lanIp" placeholder="192.168.1.20"></label>' +
+    '<label class="f">כתובת MAC (להדלקה מרחוק, לא חובה)<input class="i ltr" name="mac" placeholder="AA-BB-CC-DD-EE-FF"></label>' +
+    '<div class="row"><button class="btn primary">הוסף</button><button type="button" class="btn" data-close>ביטול</button></div></form></div>';
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
+  document.body.appendChild(bg);
+  $('input', bg).focus();
+}
+
+// ---------- הגדרות ----------
+async function settings(main) {
+  const tok = S.token;
+  let s;
+  try { s = await api('GET', '/api/settings'); } catch (e) { main.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; return; }
+  if (tok !== S.token) return;
+  main.innerHTML = '<div class="head"><div><h1>הגדרות</h1><div class="sub">כל ההגדרות נשמרות בקובץ config.json ליד התוכנה</div></div></div>' +
+    '<div class="grid2">' +
+    '<section class="card"><h2>כללי</h2><form data-form="settings" data-section="general" class="form-col">' +
+    '<label class="f">שם השרת<input class="i" name="name" value="' + esc(s.name) + '" maxlength="40"></label>' +
+    '<button class="btn primary">שמור</button></form></section>' +
+
+    '<section class="card"><h2>קוד הסוכן של המחשב הזה</h2><div class="lines">כדי לשלוט במחשב הזה ממחשב ראשי, הדבק את הקוד בעמוד "מחשבים ברשת" שם.</div>' +
+    '<input class="i ltr mono" readonly value="' + esc(s.agentToken) + '" id="agent-token">' +
+    '<div class="row"><button class="btn" data-act="copy-token">העתק</button><button class="btn danger" data-act="rotate-token">צור קוד חדש</button></div>' +
+    '<div class="small">כתובות המחשב: ' + s.addresses.map((a) => '<span class="mono">' + esc(a.ip) + '</span>' + (a.tailscale ? ' (Tailscale)' : '')).join(' · ') + ' · פורט ' + s.port + '</div></section>' +
+
+    '<section class="card"><h2>AdGuard Home</h2><form data-form="settings" data-section="adguard" class="form-col">' +
+    '<label class="f">כתובת<input class="i ltr" name="url" value="' + esc(s.adguard.url) + '" placeholder="http://127.0.0.1:3000"></label>' +
+    '<label class="f">משתמש<input class="i ltr" name="user" value="' + esc(s.adguard.user) + '" autocomplete="off"></label>' +
+    '<label class="f">סיסמה' + (s.adguard.passSet ? ' (שמורה – השאר ריק כדי לא לשנות)' : '') + '<input class="i ltr" type="password" name="pass" autocomplete="new-password"></label>' +
+    '<button class="btn primary">שמור</button></form></section>' +
+
+    '<section class="card"><h2>Nextcloud</h2><form data-form="settings" data-section="nextcloud" class="form-col">' +
+    '<label class="f">כתובת<input class="i ltr" name="url" value="' + esc(s.nextcloud.url) + '" placeholder="https://cloud.example.com"></label>' +
+    '<label class="f">משתמש מנהל (לא חובה – לנתוני אחסון)<input class="i ltr" name="user" value="' + esc(s.nextcloud.user) + '" autocomplete="off"></label>' +
+    '<label class="f">סיסמת אפליקציה' + (s.nextcloud.appPasswordSet ? ' (שמורה)' : '') + '<input class="i ltr" type="password" name="appPassword" autocomplete="new-password"></label>' +
+    '<label class="check"><input type="checkbox" name="allowSelfSigned"' + (s.nextcloud.allowSelfSigned ? ' checked' : '') + '> לקבל תעודת אבטחה עצמית (רשת ביתית)</label>' +
+    '<button class="btn primary">שמור</button></form></section>' +
+
+    '<section class="card"><h2>Tailscale</h2><form data-form="settings" data-section="tailscale" class="form-col">' +
+    '<label class="f">נתיב לתוכנה (ריק = אוטומטי)<input class="i ltr" name="cli" value="' + esc(s.tailscale.cli) + '" placeholder="C:\\Program Files\\Tailscale\\tailscale.exe"></label>' +
+    '<button class="btn primary">שמור</button></form></section>' +
+
+    '<section class="card"><h2>החלפת סיסמה</h2><form data-form="password" class="form-col">' +
+    '<label class="f">סיסמה נוכחית<input class="i ltr" type="password" name="current" required autocomplete="current-password"></label>' +
+    '<label class="f">סיסמה חדשה (לפחות 8 תווים)<input class="i ltr" type="password" name="password" minlength="8" required autocomplete="new-password"></label>' +
+    '<button class="btn primary">החלף סיסמה</button></form></section>' +
+    '</div>';
+}
+
+// ---------- פעולות ----------
+const actions = {
+  async logout() {
+    await api('POST', '/api/logout', {});
+    S.session.loggedIn = false;
+    showAuth();
+  },
+  refresh() { route(); },
+  async 'ag-toggle'(el) {
+    const on = el.dataset.on === '1';
+    if (!on && !(await confirmBox('להשבית את חסימת הפרסומות?', 'כל המכשירים בבית יראו שוב פרסומות ואתרי מעקב עד שתפעיל מחדש.', 'השבת'))) return;
+    await api('POST', '/api/adguard/protection', { enabled: on });
+    toast(on ? 'החסימה הופעלה' : 'החסימה הושבתה');
+    route();
+  },
+  'ports-refresh'() { clearTimers(); S.token++; ports($('#main'), true); },
+  async 'port-toggle'(el) {
+    const enabled = el.dataset.on === '1';
+    await api('POST', '/api/ports/toggle', { externalPort: Number(el.dataset.port), protocol: el.dataset.proto, enabled });
+    toast(enabled ? 'הפורט נפתח' : 'הפורט נסגר');
+    route();
+  },
+  async 'port-del'(el) {
+    if (!(await confirmBox('למחוק את הכלל?', 'פורט ' + el.dataset.port + ' (' + el.dataset.proto + ') ייסגר ויימחק מהנתב.', 'מחק'))) return;
+    await api('POST', '/api/ports/delete', { externalPort: Number(el.dataset.port), protocol: el.dataset.proto });
+    toast('הכלל נמחק');
+    route();
+  },
+  'pc-pick'(el) {
+    S.pc = el.dataset.id;
+    S.procFilter = '';
+    const f = $('#proc-filter');
+    if (f) f.value = '';
+    renderPcList();
+    startPc();
+  },
+  'pc-add'() { addPcModal(); },
+  async 'pc-remove'() {
+    const c = S.computers.find((x) => x.id === S.pc);
+    if (!(await confirmBox('להסיר את ' + c.name + '?', 'המחשב יוסר מהרשימה בלבד. התוכנה עליו תמשיך לרוץ.', 'הסר'))) return;
+    await api('DELETE', '/api/computers/' + encodeURIComponent(S.pc));
+    S.pc = 'local';
+    route();
+  },
+  async 'pc-power'(el) {
+    const a = el.dataset.action;
+    const c = S.computers.find((x) => x.id === S.pc);
+    if (a !== 'cancel') {
+      const label = a === 'restart' ? 'להפעיל מחדש' : 'לכבות';
+      if (!(await confirmBox(label + ' את ' + c.name + '?', 'הפעולה תתבצע בעוד 30 שניות. עבודה שלא נשמרה תאבד. אפשר לבטל עם "בטל כיבוי".' + (c.local ? ' שים לב: זה המחשב שמריץ את השרת – הלוח יתנתק.' : ''), a === 'restart' ? 'הפעל מחדש' : 'כבה'))) return;
+    }
+    await api('POST', '/api/computers/' + encodeURIComponent(S.pc) + '/power', { action: a });
+    toast(a === 'cancel' ? 'בוטל' : 'הפקודה נשלחה – בעוד 30 שניות');
+  },
+  async 'pc-wake'() {
+    await api('POST', '/api/computers/' + encodeURIComponent(S.pc) + '/wake', {});
+    toast('נשלחה פקודת הדלקה. אם המחשב תומך ב-Wake-on-LAN, הוא יעלה בעוד כדקה.');
+  },
+  async kill(el) {
+    const name = el.dataset.name;
+    if (!(await confirmBox('לסיים את ' + name + '?', 'התהליך ייסגר מיד. עבודה שלא נשמרה בתוכנה הזו תאבד.', 'סיים משימה'))) return;
+    el.disabled = true;
+    await api('POST', '/api/computers/' + encodeURIComponent(S.pc) + '/kill', { pid: Number(el.dataset.pid) });
+    toast(name + ' נסגר');
+  },
+  async 'copy-token'() {
+    const v = $('#agent-token').value;
+    try { await navigator.clipboard.writeText(v); toast('הקוד הועתק'); } catch { $('#agent-token').select(); toast('סמן והעתק ידנית (Ctrl+C)'); }
+  },
+  async 'rotate-token'() {
+    if (!(await confirmBox('ליצור קוד סוכן חדש?', 'מחשב ראשי שמחובר עם הקוד הישן יאבד את הגישה, ותצטרך לעדכן אותו שם.', 'צור קוד חדש'))) return;
+    const r = await api('POST', '/api/agent-token/rotate', {});
+    $('#agent-token').value = r.agentToken;
+    toast('נוצר קוד חדש');
+  }
+};
+
+const forms = {
+  async setup(f, d) {
+    if (d.password !== d.password2) throw new Error('הסיסמאות לא זהות');
+    await api('POST', '/api/setup', { password: d.password, name: d.name });
+    location.hash = '#/settings';
+    boot();
+  },
+  async login(f, d) {
+    await api('POST', '/api/login', { password: d.password });
+    boot();
+  },
+  async 'port-add'(f, d) {
+    const ip = d.customIp.trim() || d.internalClient;
+    if (!ip) throw new Error('בחר מחשב או הקלד כתובת');
+    await api('POST', '/api/ports', {
+      name: d.name, externalPort: Number(d.externalPort), internalPort: Number(d.internalPort || d.externalPort),
+      internalClient: ip, protocol: d.protocol
+    });
+    toast('הפורט נפתח');
+    route();
+  },
+  async 'pc-add'(f, d) {
+    const c = await api('POST', '/api/computers', d);
+    f.closest('.modal-bg').remove();
+    toast(c.name + ' נוסף');
+    S.pc = c.id;
+    route();
+  },
+  async settings(f, d) {
+    const sec = f.dataset.section;
+    const body = sec === 'general' ? { name: d.name } : { [sec]: d };
+    await api('POST', '/api/settings', body);
+    if (sec === 'general') S.session.name = d.name;
+    toast('נשמר');
+    route();
+  },
+  async password(f, d) {
+    await api('POST', '/api/password', d);
+    f.reset();
+    toast('הסיסמה הוחלפה');
+  }
+};
+
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el || !actions[el.dataset.act]) return;
+  e.preventDefault();
+  try { await actions[el.dataset.act](el); } catch (err) { toast(err.message, true); el.disabled = false; }
+});
+
+document.addEventListener('submit', async (e) => {
+  const f = e.target.closest('form[data-form]');
+  if (!f) return;
+  e.preventDefault();
+  const btn = $('button:not([type=button])', f);
+  if (btn) btn.disabled = true;
+  try { await forms[f.dataset.form](f, formData(f)); } catch (err) { toast(err.message, true); } finally { if (btn && document.contains(btn)) btn.disabled = false; }
+});
+
+boot();

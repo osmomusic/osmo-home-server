@@ -1,0 +1,15 @@
+{
+  "name": "osmo-home-server",
+  "version": "0.1.0",
+  "description": "Osmo Home Server – home cloud control panel (Nextcloud, AdGuard Home, Tailscale, router ports, remote PCs)",
+  "author": "Osmo Softwares",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
