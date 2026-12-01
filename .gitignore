@@ -1,4 +1,6 @@
 config.json
 config.json.tmp
 events.json
+timers.json
+timers.json.tmp
 node_modules/

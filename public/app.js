@@ -274,6 +274,7 @@ window.addEventListener('hashchange', () => { if (S.session && S.session.loggedI
 function dashboard(main) {
   main.innerHTML = '<div class="head"><div><h1>' + esc(S.session.name) + '</h1><div class="sub" id="d-status">בודק שירותים…</div></div>' +
     '<div class="row"><button class="btn" data-act="refresh">רענן</button></div></div>' +
+    '<div id="d-alerts"></div>' +
     '<div class="grid3"><section class="card" id="d-nc"></section><section class="card" id="d-ag"></section><section class="card" id="d-ts"></section></div>' +
     '<section class="card" id="d-net"></section>' +
     '<section class="card" id="d-home"></section>' +
@@ -291,12 +292,13 @@ async function loadOverview() {
   renderTs(o.tailscale);
   renderNet(o.network);
   renderHome(o.smarthome);
+  renderAlerts(o.alerts);
   renderSys(o.system);
   renderDevices(o.tailscale);
   renderEvents(o.events);
-  const okCount = [o.nextcloud.ok && o.nextcloud.data.configured, o.adguard.ok, o.tailscale.ok && o.tailscale.data.connected].filter(Boolean).length;
+  const okCount = [o.nextcloud.ok && o.nextcloud.data.configured && !o.nextcloud.data.maintenance, o.adguard.ok && o.adguard.data.running, o.tailscale.ok && o.tailscale.data.connected].filter(Boolean).length;
   $('#d-status').innerHTML = '<span class="pill" style="color:' + (okCount === 3 ? 'var(--ok)' : 'var(--warn)') + '"><span class="dot' + (okCount === 3 ? '' : ' bad') + '"></span>' +
-    (okCount === 3 ? 'כל 3 השירותים פועלים · הרשת מוגנת' : okCount + ' מתוך 3 שירותים פועלים') + '</span>';
+    okCount + ' מתוך 3 שירותים פעילים</span>' + (o.alerts && o.alerts.length ? ' <span class="pill" style="color:var(--red)"><span class="dot bad"></span>' + o.alerts.length + ' התראות</span>' : '');
   if (o.nextcloud.ok && o.nextcloud.data.url) document.querySelectorAll('.cloud-link').forEach((cl) => { cl.href = o.nextcloud.data.url; cl.hidden = false; });
 }
 
@@ -333,7 +335,7 @@ function renderAg(r) {
   const d = r.data;
   const topC = d.topClients[0];
   const topB = d.topBlocked[0];
-  el.innerHTML = cardHead(icons.shield, 'חסימת פרסומות', d.protection ? badge('ok', 'מגן') : badge('warn', 'מושבת')) +
+  el.innerHTML = cardHead(icons.shield, 'חסימת פרסומות', !d.running ? badge('bad', 'לא זמין') : d.protection ? badge('ok', 'חסימה פעילה') : badge('warn', 'חסימה מושהית')) +
     '<div class="small">AdGuard Home <span dir="ltr">' + esc(d.version) + '</span> · ב-' + d.periodHours + ' השעות האחרונות</div>' +
     '<div class="stats"><div class="stat"><b>' + fmtNum(d.queries) + '</b><span>בקשות</span></div>' +
     '<div class="stat"><b style="color:var(--accent)">' + d.blockedPct + '%</b><span>נחסמו</span></div></div>' +
@@ -396,11 +398,11 @@ function adguardPage(main) {
     }
     if (tok !== S.token) return;
     $('#ag-actions').innerHTML = '<button class="btn ' + (d.protection ? 'danger' : 'primary') + '" data-act="ag-toggle" data-on="' + (d.protection ? '0' : '1') + '">' +
-      (d.protection ? 'השבת חסימה' : 'הפעל חסימה') + '</button><a class="btn" href="' + esc(d.url) + '" target="_blank" rel="noopener">פתח את AdGuard ↗</a>';
+      (d.protection ? 'השהה חסימה' : 'הפעל חסימה') + '</button><a class="btn" href="' + esc(d.url) + '" target="_blank" rel="noopener">פתח את AdGuard ↗</a>';
     const topList = (title, arr) => '<section class="card"><h2>' + title + '</h2><div class="listrows">' +
       (arr.length ? arr.map((x) => '<div><span class="mono" style="text-align:left">' + esc(x.name) + '</span><span>' + fmtNum(x.count) + '</span></div>').join('') : '<div class="empty">אין נתונים</div>') + '</div></section>';
     $('#ag-body').innerHTML = '<section class="card"><div class="tiles">' +
-      '<div class="tile"><span class="small">מצב</span><b style="color:' + (d.protection ? 'var(--ok)' : 'var(--orange)') + '">' + (d.protection ? 'מגן' : 'מושבת') + '</b></div>' +
+      '<div class="tile"><span class="small">מצב</span><b style="color:' + (d.protection ? 'var(--ok)' : 'var(--warn)') + '">' + (!d.running ? 'לא זמין' : d.protection ? 'חסימה פעילה' : 'חסימה מושהית') + '</b></div>' +
       '<div class="tile"><span class="small">בקשות DNS (' + d.periodHours + ' ש׳)</span><b>' + fmtNum(d.queries) + '</b></div>' +
       '<div class="tile"><span class="small">נחסמו</span><b>' + fmtNum(d.blocked) + ' (' + d.blockedPct + '%)</b></div>' +
       '<div class="tile"><span class="small">זמן תגובה ממוצע</span><b>' + d.avgMs + ' ms</b></div></div></section>' +
@@ -913,31 +915,76 @@ Object.assign(CAT_ICON, {
 Object.assign(CAT_COLOR, { boiler: '#F08A24', ac: '#3BA6E8', shutter: '#8E7CC3', light: '#E8B007', plug: '#2D9C9C', fan: '#53BDEB' });
 const SH_KINDS = [['all', 'הכול'], ['boiler', 'דוד שמש'], ['ac', 'מיזוג'], ['shutter', 'תריסים'], ['light', 'תאורה'], ['plug', 'שקעים'], ['fan', 'מאווררים']];
 const HVAC_LABEL = { off: 'כבוי', cool: 'קירור', heat: 'חימום', auto: 'אוטומטי', heat_cool: 'אוטומטי', dry: 'ייבוש', fan_only: 'מאוורר' };
+const PENDING_TIMEOUT = 30000;
+S.pending = {};
+
+// טקסט מצב אחיד לכל המסכים
+function statusText(i) {
+  if (i.status === 'unknown') return 'מצב לא ידוע';
+  if (i.kind === 'shutter') {
+    if (i.position != null) return i.position <= 0 ? 'סגור' : i.position >= 100 ? 'פתוח לגמרי' : 'פתוח ' + i.position + '%';
+    return i.status === 'on' ? 'פתוח' : 'סגור';
+  }
+  if (i.kind === 'ac') return i.status === 'on' ? (HVAC_LABEL[i.state] || 'פועל') : 'כבוי';
+  return i.status === 'on' ? 'דולק' : 'כבוי';
+}
+
+function powerText(p) {
+  if (!p || p.totalW == null) return 'אין נתוני מדידת הספק';
+  return 'הספק נמדד: <b dir="ltr">' + fmtNum(p.totalW) + ' W</b> <span class="small">(' + p.reporting + ' מתוך ' + p.devices + ' מכשירים מדווחים)</span>';
+}
+
+function alertsBanner(list) {
+  if (!list || !list.length) return '';
+  return list.map((a) => '<div class="banner alert" role="alert">' +
+    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:2px"><path d="M12 3l10 18H2z"/><path d="M12 10v5"/><path d="M12 18h.01"/></svg>' +
+    '<div style="flex:1"><b>' + esc(a.name) + '</b> – ' + esc(a.text) + ' <span class="small">(' + timeAgo(a.at) + ')</span></div>' +
+    '<button class="btn sm" data-act="alert-dismiss" data-id="' + esc(a.id) + '">בדקתי, סגור</button></div>').join('');
+}
+
+function renderAlerts(list) {
+  const el = $('#d-alerts');
+  if (el) el.innerHTML = alertsBanner(list);
+}
 
 function renderHome(r) {
   const el = $('#d-home');
   if (!el) return;
   if (!r || !r.ok) {
-    el.innerHTML = '<div class="card-top"><div class="card-title">' + catIcon('boiler', 22, '#F08A24') + 'מערכות חשמל</div>' + badge('off', r && r.notConfigured ? 'לא מחובר' : 'לא זמין') + '</div>' +
-      '<div class="lines">' + (r && r.notConfigured ? 'חבר את הבית החכם כדי לשלוט בדוד, במזגנים ובתריסים מכאן.' : esc(r ? r.error : '')) + '</div><a href="#/electric">למערכות החשמל ←</a>';
+    el.innerHTML = '<div class="card-top"><div class="card-title">' + catIcon('boiler', 22, '#F08A24') + 'מערכות חשמל</div>' + badge(r && r.notConfigured ? 'off' : 'warn', r && r.notConfigured ? 'לא מחובר' : 'אין קשר') + '</div>' +
+      '<div class="lines">' + (r && r.notConfigured ? 'חבר את הבית החכם כדי לשלוט בדוד, במזגנים ובתריסים מכאן.' : 'אין קשר עם הבית החכם כרגע. ' + esc(r ? r.error : '')) + '</div><a href="#/electric">למערכות החשמל ←</a>';
     return;
   }
   const d = r.data;
   const b = d.boiler[0];
-  el.innerHTML = '<div class="card-top"><div class="card-title">' + catIcon('boiler', 22, '#F08A24') + 'מערכות חשמל</div><span class="small">צריכה עכשיו: <b dir="ltr">' + fmtNum(d.totalPower) + ' W</b></span></div>' +
+  const bText = !b ? '' : b.timerStatus === 'failed' ? 'כיבוי לא אושר!' : b.status === 'unknown' ? 'מצב לא ידוע' : b.status === 'on' ? 'דולק' + (b.timerEndsAt ? ' · עוד ' + Math.max(1, Math.round((b.timerEndsAt - Date.now()) / 60000)) + ' דק׳' : '') : 'כבוי';
+  el.innerHTML = '<div class="card-top"><div class="card-title">' + catIcon('boiler', 22, '#F08A24') + 'מערכות חשמל</div><span class="small">' + powerText(d.power) + '</span></div>' +
     '<div class="chips">' +
-    (b ? '<a class="chip" href="#/electric">' + avatar('boiler', 26) + '<span>דוד שמש</span><b>' + (b.on ? 'דולק' + (b.timerEndsAt ? ' · עוד ' + Math.max(1, Math.round((b.timerEndsAt - Date.now()) / 60000)) + ' דק׳' : '') : 'כבוי') + '</b></a>' : '') +
+    (b ? '<a class="chip' + (b.timerStatus === 'failed' ? ' chip-bad' : b.status === 'unknown' ? ' chip-warn' : '') + '" href="#/electric">' + avatar('boiler', 26) + '<span>דוד שמש</span><b>' + bText + '</b></a>' : '') +
     (d.acTotal ? '<a class="chip" href="#/electric">' + avatar('ac', 26) + '<span>מזגנים פועלים</span><b>' + d.acOn + '/' + d.acTotal + '</b></a>' : '') +
     (d.shuttersTotal ? '<a class="chip" href="#/electric">' + avatar('shutter', 26) + '<span>תריסים פתוחים</span><b>' + d.shuttersOpen + '/' + d.shuttersTotal + '</b></a>' : '') +
-    '<a class="chip" href="#/electric">' + avatar('light', 26) + '<span>אורות דולקים</span><b>' + d.lightsOn + '</b></a></div>' +
+    '<a class="chip" href="#/electric">' + avatar('light', 26) + '<span>אורות דולקים</span><b>' + d.lightsOn + '</b></a>' +
+    (d.unknown ? '<a class="chip chip-warn" href="#/electric"><span>מצב לא ידוע</span><b>' + d.unknown + '</b></a>' : '') + '</div>' +
     '<a href="#/electric">לכל מערכות החשמל ←</a>';
 }
 
 function electricPage(main) {
   S.shFilter = S.shFilter || 'all';
   main.innerHTML = '<div class="head"><div><h1>מערכות חשמל</h1><div class="sub" id="sh-sub">מתחבר לבית החכם…</div></div></div>' +
-    '<div class="seg sh-filter" id="sh-filter"></div><div id="sh-body"><div class="empty">טוען…</div></div>';
-  every(8000, loadSmartHome);
+    '<div id="sh-alerts"></div><div id="sh-stale"></div><div class="seg sh-filter" id="sh-filter"></div><div id="sh-body"><div class="empty">טוען…</div></div>';
+  shPoll();
+}
+
+function shPoll() {
+  const tok = S.token;
+  const pid = S.shPollId = (S.shPollId || 0) + 1;
+  const alive = () => tok === S.token && pid === S.shPollId;
+  const loop = async () => {
+    if (!alive()) return;
+    try { await loadSmartHome(); } catch { /* מוצג בעמוד */ }
+    if (alive()) S.timers.push(setTimeout(loop, Object.keys(S.pending).length ? 2000 : 8000));
+  };
+  loop();
 }
 
 async function loadSmartHome() {
@@ -945,15 +992,34 @@ async function loadSmartHome() {
   let d;
   try { d = await api('GET', '/api/smarthome'); } catch (e) {
     if (tok !== S.token) return;
+    if (S.sh && !(e.data && e.data.error && /לא מחובר/.test(e.data.error))) {
+      // אבד הקשר: לא מציגים "כבוי" – כל המכשירים במצב לא ידוע, עם זמן העדכון האחרון
+      S.sh.items.forEach((i) => { i.status = 'unknown'; i.available = false; });
+      $('#sh-stale').innerHTML = '<div class="banner warn"><div><b>אין קשר עם הבית החכם.</b> המצבים לא ידועים כרגע. עדכון אחרון התקבל ' + timeAgo(S.sh.at) + '. ' + esc(e.message) + '</div></div>';
+      renderSmartHome();
+      return;
+    }
     $('#sh-sub').textContent = 'הבית החכם לא מחובר';
     $('#sh-filter').innerHTML = '';
     $('#sh-body').innerHTML = shSetupCard(e.message);
     return;
   }
   if (tok !== S.token) return;
+  $('#sh-stale').innerHTML = '';
   const busy = document.activeElement && document.activeElement.type === 'range';
   S.sh = d;
-  $('#sh-sub').innerHTML = d.items.length + ' מערכות · צריכה עכשיו <b dir="ltr">' + fmtNum(d.totalPower) + ' W</b>';
+  // אישור פקודות: מחכים שהמכשיר ידווח על המצב המבוקש
+  for (const [id, p] of Object.entries(S.pending)) {
+    const i = d.items.find((x) => x.id === id);
+    if (i && p.expect && i.status === p.expect) delete S.pending[id];
+    else if (i && !p.expect && Date.now() - p.since > 3000) delete S.pending[id];
+    else if (Date.now() - p.since > PENDING_TIMEOUT) {
+      delete S.pending[id];
+      toast((i ? i.name : id) + ' לא אישר את הפקודה. בדוק את המכשיר.', true);
+    }
+  }
+  $('#sh-alerts').innerHTML = alertsBanner(d.alerts);
+  $('#sh-sub').innerHTML = d.items.length + ' מערכות · ' + powerText(d.power);
   const counts = {};
   d.items.forEach((i) => { counts[i.kind] = (counts[i.kind] || 0) + 1; });
   $('#sh-filter').innerHTML = SH_KINDS.filter(([k]) => k === 'all' || counts[k]).map(([k, l]) =>
@@ -971,39 +1037,57 @@ function shSetupCard(msg) {
     (msg ? '<div class="small">' + esc(msg) + '</div>' : '') + '<a class="btn primary" href="#/settings">לחיבור בהגדרות</a></section>';
 }
 
-function sw(item) {
-  return '<button class="sw' + (item.on ? ' on' : '') + '" role="switch" aria-checked="' + item.on + '" aria-label="' + esc(item.name) + '" data-act="sh-toggle" data-id="' + esc(item.id) + '"' + (item.available ? '' : ' disabled') + '><span></span></button>';
+function sw(item, pending) {
+  const cls = item.status === 'on' ? ' on' : item.status === 'unknown' ? ' unknown' : '';
+  return '<button class="sw' + cls + (pending ? ' pending' : '') + '" role="switch" aria-checked="' + (item.status === 'unknown' ? 'mixed' : item.status === 'on') + '" aria-label="' + esc(item.name) + '" data-act="sh-toggle" data-id="' + esc(item.id) + '"' + (pending ? ' disabled' : '') + '><span></span></button>';
+}
+
+function stateLine(i, pending) {
+  if (pending) return '<span class="pend"><span class="spin" aria-hidden="true"></span>ממתין לאישור מהמכשיר…</span>';
+  const txt = statusText(i);
+  if (i.status === 'unknown') return '<span class="unk">' + txt + '</span>' + (i.lastUpdated ? ' · עדכון אחרון ' + timeAgo(i.lastUpdated) : '');
+  return txt + (i.power != null && i.status === 'on' ? ' · <span dir="ltr">' + fmtNum(i.power) + ' W</span>' : '');
 }
 
 function shCard(i) {
-  const head = '<div class="sh-head">' + avatar(i.kind, 42) + '<div style="min-width:0"><div class="sh-name">' + esc(i.name) + '</div><div class="small">' +
-    (!i.available ? 'לא זמין' : i.kind === 'shutter' ? (i.position != null ? 'פתוח ' + i.position + '%' : (i.on ? 'פתוח' : 'סגור')) : i.kind === 'ac' ? (i.on ? HVAC_LABEL[i.state] || 'פועל' : 'כבוי') : (i.on ? 'דולק' : 'כבוי')) +
-    (i.power && i.on ? ' · <span dir="ltr">' + fmtNum(i.power) + ' W</span>' : '') + '</div></div>' +
-    (['ac', 'shutter', 'boiler'].includes(i.kind) ? '' : sw(i)) + '</div>';
+  const pending = !!S.pending[i.id];
+  const head = '<div class="sh-head">' + avatar(i.kind, 42) + '<div style="min-width:0"><div class="sh-name">' + esc(i.name) + '</div><div class="small">' + stateLine(i, pending) + '</div></div>' +
+    (['ac', 'shutter', 'boiler'].includes(i.kind) ? '' : sw(i, pending)) + '</div>';
   let body = '';
   if (i.kind === 'boiler') {
     const left = i.timerEndsAt ? Math.max(1, Math.round((i.timerEndsAt - Date.now()) / 60000)) : 0;
-    body = '<div class="boiler"><button class="power' + (i.on ? ' on' : '') + '" data-act="sh-toggle" data-id="' + esc(i.id) + '" aria-pressed="' + i.on + '" aria-label="' + (i.on ? 'כבה' : 'הדלק') + ' את ' + esc(i.name) + '">' +
-      '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8M7 6.5a7 7 0 1 0 10 0"/></svg></button>' +
-      '<div class="boiler-state">' + (i.on ? (left ? 'דולק · נכבה בעוד <b>' + left + ' דק׳</b>' : 'דולק') : 'כבוי') + '</div>' +
-      '<div class="sh-chips">' + [20, 30, 45, 60].map((m) => '<button data-act="sh-for" data-id="' + esc(i.id) + '" data-min="' + m + '">' + m + ' דק׳</button>').join('') + '</div></div>';
+    const cls = i.status === 'on' ? ' on' : i.status === 'unknown' ? ' unknown' : '';
+    let state;
+    if (pending) state = '<span class="pend"><span class="spin" aria-hidden="true"></span>ממתין לאישור מהמכשיר…</span>';
+    else if (i.timerStatus === 'failed') state = '<span class="unk">הטיימר הסתיים אבל הכיבוי לא אושר</span>';
+    else if (i.status === 'unknown') state = '<span class="unk">מצב לא ידוע</span>' + (i.lastUpdated ? ' · עדכון אחרון ' + timeAgo(i.lastUpdated) : '');
+    else if (i.status === 'on') state = 'דולק' + (left ? ' · נכבה בעוד <b>' + left + ' דק׳</b>' + (i.deviceTimer ? ' <span class="small">(טיימר במכשיר)</span>' : '') : '');
+    else state = 'כבוי';
+    body = '<div class="boiler"><button class="power' + cls + (pending ? ' pending' : '') + '" data-act="sh-toggle" data-id="' + esc(i.id) + '" aria-pressed="' + (i.status === 'on') + '"' + (pending ? ' disabled' : '') +
+      ' aria-label="' + (i.status === 'on' ? 'כבה' : i.status === 'unknown' ? 'כבה (המצב לא ידוע)' : 'הדלק') + ' את ' + esc(i.name) + '">' +
+      (i.status === 'unknown' && !pending ? '<b style="font-size:34px">?</b>' : '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8M7 6.5a7 7 0 1 0 10 0"/></svg>') + '</button>' +
+      '<div class="boiler-state">' + state + '</div>' +
+      (i.status === 'unknown' || i.timerStatus === 'failed' ? '<div class="sh-chips"><button class="on danger-chip" data-act="sh-op" data-op="off" data-id="' + esc(i.id) + '">כבה עכשיו</button></div>' : '') +
+      '<div class="sh-chips">' + [20, 30, 45, 60].map((m) => '<button data-act="sh-for" data-id="' + esc(i.id) + '" data-min="' + m + '"' + (pending ? ' disabled' : '') + '>' + m + ' דק׳</button>').join('') + '</div></div>';
   } else if (i.kind === 'ac') {
     const modes = (i.hvacModes.length ? i.hvacModes : ['off', 'cool', 'heat']).filter((m, k, a) => HVAC_LABEL[m] && a.findIndex((x) => HVAC_LABEL[x] === HVAC_LABEL[m]) === k);
-    body = '<div class="ac"><button class="round" data-act="sh-temp" data-id="' + esc(i.id) + '" data-d="-1" aria-label="הורד טמפרטורה"' + (i.on ? '' : ' disabled') + '>−</button>' +
-      '<div class="ac-temp"><b dir="ltr">' + (i.targetTemp != null ? i.targetTemp + '°' : '—') + '</b><span class="small">' + (i.currentTemp != null ? 'בחדר ' + i.currentTemp + '°' : '') + '</span></div>' +
-      '<button class="round" data-act="sh-temp" data-id="' + esc(i.id) + '" data-d="1" aria-label="העלה טמפרטורה"' + (i.on ? '' : ' disabled') + '>+</button></div>' +
-      '<div class="sh-chips">' + modes.map((m) => '<button class="' + (i.state === m ? 'on' : '') + '" data-act="sh-mode" data-id="' + esc(i.id) + '" data-mode="' + m + '">' + HVAC_LABEL[m] + '</button>').join('') + '</div>';
+    const can = i.status === 'on' && !pending;
+    body = '<div class="ac"><button class="round" data-act="sh-temp" data-id="' + esc(i.id) + '" data-d="-1" aria-label="הורד טמפרטורה"' + (can ? '' : ' disabled') + '>−</button>' +
+      '<div class="ac-temp"><b dir="ltr"' + (i.status === 'unknown' ? ' style="color:#AEBAC1"' : '') + '>' + (i.targetTemp != null ? i.targetTemp + '°' : '—') + '</b><span class="small">' + (i.currentTemp != null ? 'בחדר ' + i.currentTemp + '°' : '') + '</span></div>' +
+      '<button class="round" data-act="sh-temp" data-id="' + esc(i.id) + '" data-d="1" aria-label="העלה טמפרטורה"' + (can ? '' : ' disabled') + '>+</button></div>' +
+      '<div class="sh-chips">' + modes.map((m) => '<button class="' + (i.status !== 'unknown' && i.state === m ? 'on' : '') + '" data-act="sh-mode" data-id="' + esc(i.id) + '" data-mode="' + m + '"' + (pending ? ' disabled' : '') + '>' + HVAC_LABEL[m] + '</button>').join('') + '</div>';
   } else if (i.kind === 'shutter') {
-    const pos = i.position != null ? i.position : (i.on ? 100 : 0);
-    body = '<div class="shut"><div class="win" aria-hidden="true"><div class="slats" style="height:' + (100 - pos) + '%"></div></div>' +
-      '<div class="shut-ctl"><button class="btn sm" data-act="sh-op" data-op="on" data-id="' + esc(i.id) + '">פתח</button>' +
+    const pos = i.position != null ? i.position : (i.status === 'on' ? 100 : 0);
+    body = '<div class="shut"><div class="win' + (i.status === 'unknown' ? ' unknown' : '') + '" aria-hidden="true"><div class="slats" style="height:' + (i.status === 'unknown' ? 0 : 100 - pos) + '%"></div></div>' +
+      '<div class="shut-ctl"><button class="btn sm" data-act="sh-op" data-op="on" data-id="' + esc(i.id) + '"' + (pending ? ' disabled' : '') + '>פתח</button>' +
       '<button class="btn sm" data-act="sh-op" data-op="stop" data-id="' + esc(i.id) + '">עצור</button>' +
-      '<button class="btn sm" data-act="sh-op" data-op="off" data-id="' + esc(i.id) + '">סגור</button>' +
-      (i.position != null ? '<label class="small">מיקום<input type="range" min="0" max="100" step="5" value="' + pos + '" data-sh-range="position" data-id="' + esc(i.id) + '" aria-label="מיקום התריס"></label>' : '') + '</div></div>';
-  } else if (i.kind === 'light' && i.brightness != null) {
-    body = '<label class="small">עוצמה<input type="range" min="1" max="100" value="' + (i.on ? i.brightness : 0) + '" data-sh-range="brightness" data-id="' + esc(i.id) + '" aria-label="עוצמת אור"></label>';
+      '<button class="btn sm" data-act="sh-op" data-op="off" data-id="' + esc(i.id) + '"' + (pending ? ' disabled' : '') + '>סגור</button>' +
+      (i.position != null && i.status !== 'unknown' ? '<label class="small">מיקום<input type="range" min="0" max="100" step="5" value="' + pos + '" data-sh-range="position" data-id="' + esc(i.id) + '" aria-label="מיקום התריס"></label>' : '') + '</div></div>';
+  } else if (i.kind === 'light' && i.brightness != null && i.status !== 'unknown') {
+    body = '<label class="small">עוצמה<input type="range" min="1" max="100" value="' + (i.status === 'on' ? i.brightness : 0) + '" data-sh-range="brightness" data-id="' + esc(i.id) + '" aria-label="עוצמת אור"></label>';
   }
-  return '<section class="card sh sh-' + i.kind + (i.on ? ' is-on' : '') + '">' + head + body + '</section>';
+  const state = i.status === 'on' ? ' is-on' : i.status === 'unknown' ? ' is-unknown' : '';
+  return '<section class="card sh sh-' + i.kind + state + '">' + head + body + '</section>';
 }
 
 function renderSmartHome() {
@@ -1011,10 +1095,29 @@ function renderSmartHome() {
   $('#sh-body').innerHTML = items.length ? '<div class="sh-grid">' + items.map(shCard).join('') + '</div>' : '<div class="empty">אין מערכות מהסוג הזה.</div>';
 }
 
+// איזה מצב אמור להתקבל אחרי הפקודה (כדי להציג "ממתין לאישור")
+function expectedAfter(i, op, value) {
+  if (op === 'on' || op === 'on_for') return 'on';
+  if (op === 'off') return 'off';
+  if (op === 'mode') return value === 'off' ? 'off' : 'on';
+  if (op === 'position') return Number(value) > 0 ? 'on' : 'off';
+  if (op === 'brightness') return 'on';
+  return null;
+}
+
 async function shAct(id, op, value) {
   const item = S.sh && S.sh.items.find((x) => x.id === id);
-  await api('POST', '/api/smarthome/' + encodeURIComponent(id), { op, value, name: item ? item.name : '' });
-  await loadSmartHome();
+  S.pending[id] = { expect: expectedAfter(item, op, value), since: Date.now() };
+  if (S.sh) renderSmartHome();
+  try {
+    const r = await api('POST', '/api/smarthome/' + encodeURIComponent(id), { op, value, name: item ? item.name : '' });
+    if (op === 'on_for') toast('הדוד יידלק ל-' + value + ' דקות ויכבה לבד' + (r.deviceTimer ? ' (טיימר מובנה במכשיר)' : ' (טיימר של Osmo)'));
+  } catch (e) {
+    delete S.pending[id];
+    if (S.sh) renderSmartHome();
+    throw e;
+  }
+  shPoll();
 }
 
 document.addEventListener('change', async (e) => {
@@ -1093,9 +1196,9 @@ const actions = {
   more() { const sh = $('#sheet'); sh.hidden = !sh.hidden; },
   async 'ag-toggle'(el) {
     const on = el.dataset.on === '1';
-    if (!on && !(await confirmBox('להשבית את חסימת הפרסומות?', 'כל המכשירים בבית יראו שוב פרסומות ואתרי מעקב עד שתפעיל מחדש.', 'השבת'))) return;
+    if (!on && !(await confirmBox('להשהות את חסימת הפרסומות?', 'כל המכשירים בבית יראו שוב פרסומות ואתרי מעקב עד שתפעיל מחדש.', 'השהה'))) return;
     await api('POST', '/api/adguard/protection', { enabled: on });
-    toast(on ? 'החסימה הופעלה' : 'החסימה הושבתה');
+    toast(on ? 'החסימה הופעלה' : 'החסימה הושהתה');
     route();
   },
   'ports-refresh'() { clearTimers(); S.token++; ports($('#main'), true); },
@@ -1151,10 +1254,14 @@ const actions = {
   'sh-filter'(el) { S.shFilter = el.dataset.kind; document.querySelectorAll('#sh-filter button').forEach((b) => b.classList.toggle('on', b === el)); renderSmartHome(); },
   async 'sh-toggle'(el) {
     const i = S.sh.items.find((x) => x.id === el.dataset.id);
-    el.disabled = true;
-    await shAct(i.id, i.on ? 'off' : 'on');
+    // מצב לא ידוע: הפעולה הבטוחה היא כיבוי
+    await shAct(i.id, i.status === 'off' ? 'on' : 'off');
   },
-  async 'sh-for'(el) { await shAct(el.dataset.id, 'on_for', Number(el.dataset.min)); toast('הדוד יידלק ל-' + el.dataset.min + ' דקות ויכבה לבד'); },
+  async 'sh-for'(el) { await shAct(el.dataset.id, 'on_for', Number(el.dataset.min)); },
+  async 'alert-dismiss'(el) {
+    await api('POST', '/api/smarthome-alerts/' + encodeURIComponent(el.dataset.id) + '/dismiss', {});
+    el.closest('.banner').remove();
+  },
   async 'sh-op'(el) { await shAct(el.dataset.id, el.dataset.op); },
   async 'sh-mode'(el) { await shAct(el.dataset.id, 'mode', el.dataset.mode); },
   async 'sh-temp'(el) {

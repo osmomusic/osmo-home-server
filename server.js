@@ -19,6 +19,7 @@ const computers = require('./lib/computers');
 const network = require('./lib/network');
 const remoteAccess = require('./lib/remote');
 const smarthome = require('./lib/smarthome');
+smarthome.init();
 
 const VERSION = '0.1.0';
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -141,7 +142,7 @@ route('GET', '/api/overview', 'user', async () => {
   ]);
   const net = network.peek();
   const netSummary = net ? { ok: true, data: { scannedAt: net.scannedAt, total: net.devices.length, counts: net.counts, router: net.router } } : { ok: false, scanning: true };
-  return { system: sys, adguard: ag, tailscale: ts, nextcloud: nc, network: netSummary, smarthome: sh, events: events.recent(12) };
+  return { system: sys, adguard: ag, tailscale: ts, nextcloud: nc, network: netSummary, smarthome: sh, alerts: smarthome.openAlerts(), events: events.recent(12) };
 });
 
 // AdGuard
@@ -222,9 +223,14 @@ function computerName(id) {
 // מערכות חשמל (בית חכם)
 route('GET', '/api/smarthome', 'user', () => smarthome.list());
 route('POST', '/api/smarthome/:id', 'user', async (req, res, p, body) => {
-  await smarthome.act(p.id, body.op, body.value);
+  const result = await smarthome.act(p.id, body.op, body.value, body.name);
   const what = { on: 'הופעל', off: 'כובה', on_for: 'הופעל ל-' + body.value + ' דקות', stop: 'נעצר', position: 'הוזז ל-' + body.value + '%', temp: 'טמפרטורה ' + body.value + '°', mode: 'מצב ' + body.value, brightness: 'עוצמה ' + body.value + '%' }[body.op] || body.op;
-  events.add('smarthome', (body.name || p.id) + ': ' + what);
+  events.add('smarthome', (body.name || p.id) + ': ' + what + (result && result.deviceTimer ? ' (טיימר מובנה במכשיר)' : ''));
+  return { ok: true, ...result };
+});
+route('POST', '/api/smarthome-alerts/:id/dismiss', 'user', (req, res, p) => {
+  smarthome.dismissAlert(p.id);
+  events.add('alert', 'התראה סומנה כטופלה');
   return { ok: true };
 });
 
