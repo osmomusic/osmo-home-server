@@ -45,7 +45,7 @@ async function api(method, path, body) {
     showAuth();
     throw new Error('צריך להתחבר מחדש');
   }
-  if (!r.ok) throw new Error((data && data.error) || 'שגיאה ' + r.status);
+  if (!r.ok) { const e = new Error((data && data.error) || 'שגיאה ' + r.status); e.data = data; throw e; }
   return data;
 }
 
@@ -162,6 +162,7 @@ const PAGES = [
   ['remote', 'גישה מרחוק'],
   ['ports', 'פורטים בנתב'],
   ['computers', 'מחשבים ברשת'],
+  ['cabinet', 'ארון התקשורת'],
   ['settings', 'הגדרות']
 ];
 
@@ -185,7 +186,7 @@ function route() {
   const main = $('#main');
   if (!main) return;
   main.innerHTML = '<div class="empty">טוען…</div>';
-  ({ dashboard, adguard: adguardPage, remote, ports, computers: computersPage, settings })[page](main);
+  ({ dashboard, adguard: adguardPage, remote, ports, computers: computersPage, cabinet: cabinetPage, settings })[page](main);
 }
 window.addEventListener('hashchange', () => { if (S.session && S.session.loggedIn !== false) route(); });
 
@@ -194,6 +195,7 @@ function dashboard(main) {
   main.innerHTML = '<div class="head"><div><h1>' + esc(S.session.name) + '</h1><div class="sub" id="d-status">בודק שירותים…</div></div>' +
     '<div class="row"><button class="btn" data-act="refresh">רענן</button></div></div>' +
     '<div class="grid3"><section class="card" id="d-nc"></section><section class="card" id="d-ag"></section><section class="card" id="d-ts"></section></div>' +
+    '<section class="card" id="d-net"></section>' +
     '<section class="card" id="d-sys"></section>' +
     '<div class="grid2"><section class="card" id="d-dev"></section><section class="card" id="d-ev"></section></div>';
   every(15000, loadOverview);
@@ -206,6 +208,7 @@ async function loadOverview() {
   renderNc(o.nextcloud);
   renderAg(o.adguard);
   renderTs(o.tailscale);
+  renderNet(o.network);
   renderSys(o.system);
   renderDevices(o.tailscale);
   renderEvents(o.events);
@@ -326,7 +329,8 @@ function adguardPage(main) {
 
 // ---------- גישה מרחוק ----------
 function remote(main) {
-  main.innerHTML = '<div class="head"><div><h1>גישה מרחוק</h1><div class="sub">Tailscale – רשת פרטית מוצפנת בין המכשירים שלך</div></div></div><div id="ts-body"><div class="empty">טוען…</div></div>';
+  main.innerHTML = '<div class="head"><div><h1>גישה מרחוק</h1><div class="sub">Tailscale – רשת פרטית מוצפנת בין המכשירים שלך</div></div></div><section class="card" id="ra-card"><div class="empty">טוען…</div></section><div id="ts-body"><div class="empty">טוען…</div></div>';
+  loadRemoteAccess();
   every(15000, async () => {
     const tok = S.token;
     let d;
@@ -544,6 +548,164 @@ async function settings(main) {
     '</div>';
 }
 
+// ---------- מי מחובר עכשיו (לוח בקרה) ----------
+const CAT_ICON = {
+  router: '<path d="M4 15h16v5H4z"/><path d="M8 17.5h.01M12 15V9M8 7a6 6 0 0 1 8 0"/>',
+  switch: '<rect x="3" y="8" width="18" height="8" rx="2"/><path d="M7 12h.01M10 12h.01M13 12h.01M16 12h.01"/>',
+  camera: '<path d="M3 8h12v8H3z"/><path d="M15 11l6-3v8l-6-3"/>',
+  iot: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/>',
+  media: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/>',
+  printer: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+  nas: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6M12 17h.01"/>',
+  computer: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/>',
+  unknown: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"/>',
+  modem: '<rect x="3" y="12" width="18" height="7" rx="2"/><path d="M7 15.5h.01M11 15.5h.01M17 12V5"/>',
+  ap: '<circle cx="12" cy="15" r="2"/><path d="M8.5 11.5a5 5 0 0 1 7 0M5.5 8.5a9 9 0 0 1 13 0"/>',
+  patch: '<rect x="2" y="8" width="20" height="8" rx="1"/><path d="M5 12h2M9 12h2M13 12h2M17 12h2"/>',
+  nvr: '<rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="8" cy="12" r="2"/><path d="M14 11h4M14 13h4"/>',
+  ups: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M13 7l-3 5h4l-3 5"/>',
+  server: '<rect x="4" y="3" width="16" height="7" rx="1.5"/><rect x="4" y="14" width="16" height="7" rx="1.5"/><path d="M8 6.5h.01M8 17.5h.01"/>',
+  other: '<rect x="4" y="6" width="16" height="12" rx="2"/>'
+};
+const CAT_COLOR = { router: '#00A884', switch: '#53BDEB', ap: '#53BDEB', modem: '#00A884', camera: '#E36B5A', iot: '#F2A93B', media: '#8E7CC3', printer: '#7C8B95', nas: '#3B82C4', nvr: '#E36B5A', computer: '#2D9C9C', phone: '#5B8DEF', ups: '#C9A227', server: '#3B82C4', patch: '#7C8B95', unknown: '#AEBAC1', other: '#AEBAC1' };
+function catIcon(type, size = 22, color = '#fff') {
+  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (CAT_ICON[type] || CAT_ICON.other) + '</svg>';
+}
+function avatar(type, size = 44) {
+  return '<span class="av" style="width:' + size + 'px;height:' + size + 'px;background:' + (CAT_COLOR[type] || '#AEBAC1') + '">' + catIcon(type, Math.round(size / 2)) + '</span>';
+}
+const CAT_LABEL = { router: 'נתב', switch: 'סוויץ\' / נקודת גישה', camera: 'מצלמות', iot: 'בית חכם', media: 'טלוויזיה / מדיה', printer: 'מדפסות', nas: 'אחסון', computer: 'מחשבים', phone: 'טלפונים / טאבלטים', unknown: 'לא מזוהים' };
+
+function renderNet(r) {
+  const el = $('#d-net');
+  if (!el) return;
+  if (!r || !r.ok) {
+    el.innerHTML = '<div class="card-top"><div class="card-title">' + catIcon('router', 22, '#00A884') + 'מי מחובר עכשיו לרשת</div>' + badge('off', 'סורק…') + '</div><div class="lines">סורק את הרשת הביתית. זה לוקח כמה שניות.</div>';
+    return;
+  }
+  const d = r.data;
+  const chips = Object.keys(CAT_LABEL).filter((k) => d.counts[k]).map((k) =>
+    '<a class="chip" href="#/cabinet">' + avatar(k, 26) + '<span>' + CAT_LABEL[k] + '</span><b>' + d.counts[k] + '</b></a>').join('');
+  el.innerHTML = '<div class="card-top"><div class="card-title">' + catIcon('router', 22, '#00A884') + 'מי מחובר עכשיו לרשת</div><span class="small">נסרק ' + timeAgo(d.scannedAt) + '</span></div>' +
+    '<div class="stats"><div class="stat"><b>' + d.total + '</b><span>מכשירים מחוברים</span></div>' +
+    (d.router ? '<div class="stat"><b style="font-size:18px;line-height:1.4">' + esc(d.router.name || d.router.model || 'נתב') + '</b><span>הנתב · <span class="mono">' + esc(d.router.ip) + '</span></span></div>' : '') + '</div>' +
+    '<div class="chips">' + chips + '</div><a href="#/cabinet">לארון התקשורת ←</a>';
+}
+
+// ---------- ארון התקשורת ----------
+async function cabinetPage(main, force) {
+  S.cabFilter = S.cabFilter || 'all';
+  main.innerHTML = '<div class="head"><div><h1>ארון התקשורת</h1><div class="sub" id="cab-sub">סורק את הרשת הביתית…</div></div>' +
+    '<div class="row"><button class="btn" data-act="cab-scan">סרוק שוב</button><button class="btn primary" data-act="cab-add">+ הוסף ציוד לארון</button></div></div>' +
+    '<div class="cab-layout"><section class="card rack-card"><div class="card-top"><h2 style="margin:0">הארון שלי</h2><span class="small" id="rack-count"></span></div><div class="rack" id="rack"><div class="empty" style="color:#C9D1D6">טוען…</div></div>' +
+    '<div class="small">סוויץ\' רגיל (לא מנוהל), פאנל ניתוב ואל-פסק לא נראים ברשת, אז מוסיפים אותם כאן ידנית.</div></section>' +
+    '<div class="cab-main"><section class="card" id="cab-router"><div class="empty">מזהה את הנתב…</div></section>' +
+    '<section class="card"><div class="cat-tiles" id="cat-tiles"></div></section>' +
+    '<section class="card"><div class="card-top"><h2 style="margin:0">מכשירים ברשת</h2><input class="i" id="dev-filter" placeholder="חיפוש לפי שם, IP או יצרן…" style="height:38px;width:240px;border-radius:20px"></div><div id="dev-list"><div class="empty">סורק… (כ-10 שניות בפעם הראשונה)</div></div></section></div></div>';
+  $('#dev-filter').addEventListener('input', () => renderDevList());
+  const tok = S.token;
+  try {
+    const cab = await api('GET', '/api/cabinet');
+    if (tok !== S.token) return;
+    S.cab = cab;
+    renderRack();
+  } catch (e) { toast(e.message, true); }
+  try {
+    const net = await api('GET', '/api/network' + (force ? '?refresh=1' : ''));
+    if (tok !== S.token) return;
+    S.net = net;
+    $('#cab-sub').innerHTML = net.devices.length + ' מכשירים מחוברים ברשת <span class="mono">' + esc(net.subnets.join(', ')) + '</span> · נסרק ' + timeAgo(net.scannedAt);
+    renderRack();
+    renderRouter();
+    renderCatTiles();
+    renderDevList();
+  } catch (e) {
+    if (tok === S.token) $('#dev-list').innerHTML = '<div class="err">' + esc(e.message) + '</div>';
+  }
+}
+
+function renderRouter() {
+  const r = S.net.router;
+  const el = $('#cab-router');
+  if (!r) { el.innerHTML = '<h2>הנתב</h2><div class="lines">לא זוהה נתב. ייתכן שהמחשב מחובר דרך רשת אחרת.</div>'; return; }
+  el.innerHTML = '<div class="dev-row" style="border:none;padding:0">' + avatar('router', 56) +
+    '<div><div style="font-size:18px;font-weight:700">' + esc(r.name || 'הנתב שלך') + '</div>' +
+    '<div class="small">' + esc([r.vendor, r.model].filter(Boolean).join(' · ') || 'היצרן לא מפרסם את הדגם') + '</div></div>' +
+    '<div style="text-align:left"><div class="mono">' + esc(r.ip) + '</div><a href="http://' + esc(r.ip) + '" target="_blank" rel="noopener">ממשק הנתב ↗</a></div></div>';
+}
+
+function renderCatTiles() {
+  const c = S.net.counts;
+  const tiles = [['all', 'הכול', S.net.devices.length]].concat(Object.keys(CAT_LABEL).map((k) => [k, CAT_LABEL[k], c[k] || 0]));
+  $('#cat-tiles').innerHTML = tiles.map(([k, label, n]) =>
+    '<button class="cat' + (S.cabFilter === k ? ' sel' : '') + (n || k === 'all' ? '' : ' zero') + '" data-act="cab-filter" data-cat="' + k + '">' +
+    (k === 'all' ? '<span class="av" style="width:34px;height:34px;background:#54656F">' + catIcon('switch', 17) + '</span>' : avatar(k, 34)) +
+    '<b>' + n + '</b><span>' + label + '</span></button>').join('');
+}
+
+function renderDevList() {
+  if (!S.net) return;
+  const q = ($('#dev-filter') ? $('#dev-filter').value : '').trim().toLowerCase();
+  const list = S.net.devices.filter((d) => (S.cabFilter === 'all' || d.category === S.cabFilter) &&
+    (!q || [d.name, d.ip, d.mac, d.vendor, d.model, d.hostname].join(' ').toLowerCase().includes(q)));
+  $('#dev-list').innerHTML = list.length ? list.map((d) =>
+    '<div class="dev-row">' + avatar(d.category) +
+    '<div style="min-width:0"><div class="dev-name">' + esc(d.name || 'מכשיר ללא שם') + (d.self ? ' <span class="badge ok">המחשב הזה</span>' : '') + (d.gateway ? ' <span class="badge ok">נתב</span>' : '') + '</div>' +
+    '<div class="small">' + esc([d.categoryLabel, d.vendor, d.model].filter(Boolean).join(' · ')) + (d.randomMac ? ' · כתובת MAC פרטית' : '') + '</div>' +
+    '<div class="seen">' + d.seenBy.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div></div>' +
+    '<div class="dev-side"><div class="mono">' + esc(d.ip) + '</div><div class="small mono">' + esc(d.mac || '') + '</div>' +
+    (d.mac ? '<button class="btn sm" data-act="dev-edit" data-mac="' + esc(d.mac) + '">שם וסוג</button>' : '') + '</div></div>').join('')
+    : '<div class="empty">אין מכשירים בקטגוריה הזו.</div>';
+}
+
+function renderRack() {
+  const items = (S.cab && S.cab.items) || [];
+  const online = new Set(S.net ? S.net.devices.map((d) => d.ip) : []);
+  $('#rack-count').textContent = items.length ? items.length + ' יחידות' : '';
+  $('#rack').innerHTML = items.length ? items.map((it, i) => {
+    const st = !it.ip ? '' : !S.net ? '<span class="led"></span>' : online.has(it.ip) ? '<span class="led on" title="מחובר"></span>' : '<span class="led off" title="לא נראה ברשת"></span>';
+    return '<div class="ru">' + avatar(it.type, 36) +
+      '<div style="min-width:0"><div class="ru-name">' + esc(it.name) + '</div><div class="ru-sub">' + esc([S.cab.types[it.type], it.model, it.ports ? it.ports + ' פורטים' : ''].filter(Boolean).join(' · ')) + '</div>' +
+      (it.ip ? '<div class="ru-sub mono">' + esc(it.ip) + '</div>' : '') + (it.notes ? '<div class="ru-sub">' + esc(it.notes) + '</div>' : '') + '</div>' +
+      '<div class="ru-side">' + st + '<div class="ru-btns">' +
+      '<button class="ru-btn" data-act="rack-move" data-id="' + it.id + '" data-dir="up" aria-label="הזז למעלה"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
+      '<button class="ru-btn" data-act="rack-move" data-id="' + it.id + '" data-dir="down" aria-label="הזז למטה"' + (i === items.length - 1 ? ' disabled' : '') + '>▼</button>' +
+      '<button class="ru-btn" data-act="rack-del" data-id="' + it.id + '" aria-label="הסר">✕</button></div></div></div>';
+  }).join('') : '<div class="rack-empty">הארון ריק.<br>הוסף את הנתב, הסוויץ\', ה-NAS ושאר הציוד שלך.</div>';
+}
+
+function modalForm(title, inner, formName) {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><h3>' + esc(title) + '</h3><form data-form="' + formName + '" class="form-col">' + inner +
+    '<div class="row"><button class="btn primary">שמור</button><button type="button" class="btn" data-close>ביטול</button></div></form></div>';
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
+  document.body.appendChild(bg);
+  const f = $('input,select', bg);
+  if (f) f.focus();
+}
+
+// ---------- גישה מרחוק ללוח הבקרה בלבד ----------
+async function loadRemoteAccess() {
+  const tok = S.token;
+  const el = $('#ra-card');
+  let st;
+  try { st = await api('GET', '/api/remote-access'); } catch (e) { if (tok === S.token) el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; return; }
+  if (tok !== S.token) return;
+  const opt = (mode, title, text, extra) => '<button class="choice' + (st.mode === mode ? ' sel' : '') + '" data-act="ra-set" data-mode="' + mode + '"' + (st.available ? '' : ' disabled') + '>' +
+    '<span class="radio"></span><span><b>' + title + '</b>' + (extra || '') + '<span class="small" style="display:block;margin-top:2px">' + text + '</span></span></button>';
+  el.innerHTML = '<div class="card-top"><h2 style="margin:0">גישה מרחוק לתוכנה בלבד</h2>' + (st.mode && st.mode !== 'off' ? badge('ok', 'פעיל') : badge('off', 'כבוי')) + '</div>' +
+    '<div class="lines">נכנסים ללוח הבקרה מכל מקום ורואים מי מחובר לרשת בבית, מצב השירותים והמחשבים. <b>אין גישה לקבצים או לשולחן העבודה של המחשב</b> – רק לתוכנה, עם הסיסמה שלה.</div>' +
+    (st.available ? '' : '<div class="err">' + esc(st.reason) + '</div>') +
+    '<div class="choices">' +
+    opt('off', 'כבוי', 'אפשר להיכנס רק מהבית.') +
+    opt('tailnet', 'רק מהמכשירים שלי', 'צריך אפליקציית Tailscale בטלפון. הכי בטוח – אף אחד אחר לא רואה את הכתובת.', ' <span class="badge ok">מומלץ</span>') +
+    opt('public', 'מכל דפדפן, עם סיסמה', 'בלי אפליקציה – כתובת https שנפתחת מכל טלפון או מחשב. מוגן בסיסמת התוכנה.') +
+    '</div>' +
+    (st.url ? '<div class="url-box"><span class="small">הכתובת שלך:</span><a class="mono" href="' + esc(st.url) + '" target="_blank" rel="noopener">' + esc(st.url) + '</a><button class="btn sm" data-act="ra-copy" data-url="' + esc(st.url) + '">העתק</button></div>' : '');
+}
+
 // ---------- פעולות ----------
 const actions = {
   async logout() {
@@ -609,6 +771,55 @@ const actions = {
     await api('POST', '/api/computers/' + encodeURIComponent(S.pc) + '/kill', { pid: Number(el.dataset.pid) });
     toast(name + ' נסגר');
   },
+  async 'cab-scan'() { clearTimers(); S.token++; cabinetPage($('#main'), true); },
+  'cab-add'() {
+    const types = (S.cab && S.cab.types) || {};
+    modalForm('הוספת ציוד לארון',
+      '<label class="f">סוג<select class="i" name="type">' + Object.entries(types).map(([k, v]) => '<option value="' + k + '">' + esc(v) + '</option>').join('') + '</select></label>' +
+      '<label class="f">שם<input class="i" name="name" required maxlength="60" placeholder="סוויץ\' ראשי"></label>' +
+      '<label class="f">דגם<input class="i ltr" name="model" maxlength="60" placeholder="TP-Link TL-SG108"></label>' +
+      '<label class="f">כתובת IP (אם יש)<input class="i ltr" name="ip" maxlength="40" placeholder="192.168.1.2"></label>' +
+      '<label class="f">מספר פורטים<input class="i ltr" name="ports" type="number" min="0" max="96"></label>' +
+      '<label class="f">הערה<input class="i" name="notes" maxlength="200" placeholder="מדף עליון, מחובר ל-UPS"></label>', 'rack-add');
+  },
+  'cab-filter'(el) { S.cabFilter = el.dataset.cat; renderCatTiles(); renderDevList(); },
+  async 'rack-move'(el) { await api('POST', '/api/cabinet/' + el.dataset.id + '/move', { dir: el.dataset.dir }); S.cab = await api('GET', '/api/cabinet'); renderRack(); },
+  async 'rack-del'(el) {
+    const it = S.cab.items.find((x) => x.id === el.dataset.id);
+    if (!(await confirmBox('להסיר את ' + it.name + ' מהארון?', 'הפריט יוסר מהרשימה בלבד.', 'הסר'))) return;
+    await api('DELETE', '/api/cabinet/' + el.dataset.id);
+    S.cab = await api('GET', '/api/cabinet');
+    renderRack();
+  },
+  'dev-edit'(el) {
+    const d = S.net.devices.find((x) => x.mac === el.dataset.mac);
+    S.editMac = d.mac;
+    modalForm('שם וסוג למכשיר',
+      '<p>' + esc(d.ip) + ' · <span class="mono">' + esc(d.mac) + '</span></p>' +
+      '<label class="f">שם<input class="i" name="name" maxlength="60" value="' + esc(d.labeled || d.name ? d.name : '') + '" placeholder="מצלמת כניסה"></label>' +
+      '<label class="f">סוג<select class="i" name="type">' + Object.entries(S.net.categories).map(([k, v]) => '<option value="' + k + '"' + (k === d.category ? ' selected' : '') + '>' + esc(v) + '</option>').join('') + '</select></label>', 'dev-label');
+  },
+  async 'ra-set'(el) {
+    const mode = el.dataset.mode;
+    if (mode === 'public' && !(await confirmBox('לפתוח גישה מכל דפדפן?', 'כל מי שיש לו את הכתובת יגיע למסך הכניסה של התוכנה. ודא שהסיסמה שלך חזקה (לפחות 12 תווים). לא תהיה גישה לקבצים או לשולחן העבודה – רק ללוח הבקרה.', 'הפעל', false))) return;
+    el.disabled = true;
+    try {
+      await api('POST', '/api/remote-access', { mode });
+      toast(mode === 'off' ? 'הגישה מרחוק כובתה' : 'הגישה מרחוק הופעלה');
+    } catch (e) {
+      if (e.data && e.data.approveUrl) {
+        const bg = document.createElement('div');
+        bg.className = 'modal-bg';
+        bg.innerHTML = '<div class="modal"><h3>צריך אישור חד-פעמי</h3><p>' + esc(e.message) + '</p><a class="btn primary" href="' + esc(e.data.approveUrl) + '" target="_blank" rel="noopener">פתח את דף האישור ↗</a><button class="btn" data-close>סגור</button></div>';
+        bg.addEventListener('click', (ev) => { if (ev.target === bg || ev.target.closest('[data-close]')) bg.remove(); });
+        document.body.appendChild(bg);
+      } else throw e;
+    }
+    loadRemoteAccess();
+  },
+  async 'ra-copy'(el) {
+    try { await navigator.clipboard.writeText(el.dataset.url); toast('הכתובת הועתקה'); } catch { toast(el.dataset.url); }
+  },
   async 'copy-token'() {
     const v = $('#agent-token').value;
     try { await navigator.clipboard.writeText(v); toast('הקוד הועתק'); } catch { $('#agent-token').select(); toast('סמן והעתק ידנית (Ctrl+C)'); }
@@ -656,6 +867,21 @@ const forms = {
     if (sec === 'general') S.session.name = d.name;
     toast('נשמר');
     route();
+  },
+  async 'rack-add'(f, d) {
+    await api('POST', '/api/cabinet', d);
+    f.closest('.modal-bg').remove();
+    S.cab = await api('GET', '/api/cabinet');
+    renderRack();
+    toast('נוסף לארון');
+  },
+  async 'dev-label'(f, d) {
+    await api('POST', '/api/network/label', { mac: S.editMac, name: d.name, type: d.type });
+    f.closest('.modal-bg').remove();
+    S.net = await api('GET', '/api/network');
+    renderCatTiles();
+    renderDevList();
+    toast('נשמר');
   },
   async password(f, d) {
     await api('POST', '/api/password', d);

@@ -16,6 +16,8 @@ const tailscale = require('./lib/tailscale');
 const nextcloud = require('./lib/nextcloud');
 const upnp = require('./lib/upnp');
 const computers = require('./lib/computers');
+const network = require('./lib/network');
+const remoteAccess = require('./lib/remote');
 
 const VERSION = '0.1.0';
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -53,13 +55,26 @@ function readBody(req) {
   });
 }
 
-function clientIp(req) {
+function socketIp(req) {
   return String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
 }
 
+// בקשה שעוברת דרך Tailscale Serve/Funnel מגיעה מ-127.0.0.1 אבל היא בעצם מרחוק
+function isProxied(req) {
+  return !!(req.headers['x-forwarded-for'] || req.headers['tailscale-user-login'] || req.headers['tailscale-funnel-request'] || req.headers.forwarded);
+}
+
+function clientIp(req) {
+  const ip = socketIp(req);
+  if ((ip === '127.0.0.1' || ip === '::1') && req.headers['x-forwarded-for']) {
+    return String(req.headers['x-forwarded-for']).split(',')[0].trim();
+  }
+  return ip;
+}
+
 function isLocalRequest(req) {
-  const ip = clientIp(req);
-  return ip === '127.0.0.1' || ip === '::1';
+  const ip = socketIp(req);
+  return (ip === '127.0.0.1' || ip === '::1') && !isProxied(req);
 }
 
 function settled(p) {
@@ -123,7 +138,9 @@ route('GET', '/api/overview', 'user', async () => {
   const [sys, ag, ts, nc] = await Promise.all([
     settled(system.info()), settled(adguard.summary()), settled(tailscale.status()), settled(nextcloud.summary())
   ]);
-  return { system: sys, adguard: ag, tailscale: ts, nextcloud: nc, events: events.recent(12) };
+  const net = network.peek();
+  const netSummary = net ? { ok: true, data: { scannedAt: net.scannedAt, total: net.devices.length, counts: net.counts, router: net.router } } : { ok: false, scanning: true };
+  return { system: sys, adguard: ag, tailscale: ts, nextcloud: nc, network: netSummary, events: events.recent(12) };
 });
 
 // AdGuard
@@ -200,6 +217,36 @@ function computerName(id) {
   const c = computers.list().find((x) => x.id === id);
   return c ? c.name : id;
 }
+
+// ארון התקשורת
+route('GET', '/api/network', 'user', (req, res, p, body, q) => network.get(q.get('refresh') === '1'));
+route('POST', '/api/network/label', 'user', (req, res, p, body) => {
+  network.setLabel(body);
+  return { ok: true };
+});
+route('GET', '/api/cabinet', 'user', () => ({ items: network.rackList(), types: network.RACK_TYPES }));
+route('POST', '/api/cabinet', 'user', (req, res, p, body) => {
+  const item = network.rackAdd(body);
+  events.add('cabinet', 'נוסף לארון התקשורת: ' + item.name);
+  return item;
+});
+route('DELETE', '/api/cabinet/:id', 'user', (req, res, p) => {
+  network.rackRemove(p.id);
+  return { ok: true };
+});
+route('POST', '/api/cabinet/:id/move', 'user', (req, res, p, body) => {
+  network.rackMove(p.id, body.dir);
+  return { ok: true };
+});
+
+// גישה מרחוק ללוח הבקרה בלבד
+route('GET', '/api/remote-access', 'user', () => remoteAccess.status());
+route('POST', '/api/remote-access', 'user', async (req, res, p, body) => {
+  const st = await remoteAccess.set(body.mode);
+  const label = { off: 'כובתה', tailnet: 'הופעלה (רק מהמכשירים שלי)', public: 'הופעלה (מכל דפדפן, עם סיסמה)' }[body.mode];
+  events.add('security', 'גישה מרחוק ללוח הבקרה ' + label);
+  return st;
+});
 
 // הגדרות
 route('GET', '/api/settings', 'user', () => ({
@@ -322,7 +369,7 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     const status = e.status && e.status >= 400 && e.status < 600 ? (e.status === 401 && r.access === 'user' ? 400 : e.status) : 500;
     if (status === 500) console.error('[שגיאה]', req.method, pathname, e);
-    send(res, status, { error: e.message || 'שגיאה' });
+    send(res, status, { error: e.message || 'שגיאה', approveUrl: e.approveUrl });
   }
 });
 
