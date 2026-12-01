@@ -84,9 +84,9 @@ function formData(form) {
 }
 
 const icons = {
-  cloud: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7CC4FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/></svg>',
-  shield: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFB168" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
-  lock: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B79CFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  cloud: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/></svg>',
+  shield: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3DDC84" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
+  lock: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   warn: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFB168" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:2px"><path d="M12 3l10 18H2z"/><path d="M12 10v5"/><path d="M12 18h.01"/></svg>'
 };
 
@@ -210,7 +210,7 @@ async function loadOverview() {
   renderDevices(o.tailscale);
   renderEvents(o.events);
   const okCount = [o.nextcloud.ok && o.nextcloud.data.configured, o.adguard.ok, o.tailscale.ok && o.tailscale.data.connected].filter(Boolean).length;
-  $('#d-status').innerHTML = '<span class="pill" style="color:' + (okCount === 3 ? '#9FE3B8' : '#FFD7A8') + '"><span class="dot' + (okCount === 3 ? '' : ' bad') + '"></span>' +
+  $('#d-status').innerHTML = '<span class="pill" style="color:' + (okCount === 3 ? 'var(--ok)' : 'var(--warn)') + '"><span class="dot' + (okCount === 3 ? '' : ' bad') + '"></span>' +
     (okCount === 3 ? 'כל 3 השירותים פועלים · הרשת מוגנת' : okCount + ' מתוך 3 שירותים פועלים') + '</span>';
   const cl = $('#cloud-link');
   if (cl && o.nextcloud.ok && o.nextcloud.data.url) { cl.href = o.nextcloud.data.url; cl.hidden = false; }
@@ -252,7 +252,7 @@ function renderAg(r) {
   el.innerHTML = cardHead(icons.shield, 'חסימת פרסומות', d.protection ? badge('ok', 'מגן') : badge('warn', 'מושבת')) +
     '<div class="small">AdGuard Home <span dir="ltr">' + esc(d.version) + '</span> · ב-' + d.periodHours + ' השעות האחרונות</div>' +
     '<div class="stats"><div class="stat"><b>' + fmtNum(d.queries) + '</b><span>בקשות</span></div>' +
-    '<div class="stat"><b style="color:var(--orange)">' + d.blockedPct + '%</b><span>נחסמו</span></div></div>' +
+    '<div class="stat"><b style="color:var(--accent)">' + d.blockedPct + '%</b><span>נחסמו</span></div></div>' +
     '<div class="lines">' + (topC ? 'הכי פעיל: <span class="mono">' + esc(topC.name) + '</span><br>' : '') +
     (topB ? 'נחסם הכי הרבה: <span class="mono">' + esc(topB.name) + '</span>' : '') + '</div>' +
     '<a href="#/adguard">פרטים ושליטה ←</a>';
@@ -266,7 +266,7 @@ function renderTs(r) {
   el.innerHTML = cardHead(icons.lock, 'גישה מרחוק', d.connected ? badge('ok', 'מחובר') : badge('warn', d.state || 'מנותק')) +
     '<div class="small">Tailscale · מוצפן WireGuard · בלי פורטים פתוחים</div>' +
     '<div class="stats"><div class="stat"><b>' + (d.peers.length + 1) + '</b><span>מכשירים ברשת</span></div>' +
-    '<div class="stat"><b style="color:var(--purple)">' + away + '</b><span>מחוברים עכשיו</span></div></div>' +
+    '<div class="stat"><b style="color:var(--accent)">' + away + '</b><span>מחוברים עכשיו</span></div></div>' +
     '<div class="lines">כתובת השרת: <span class="mono">' + esc(d.self.ip || '—') + '</span></div>' +
     '<a href="#/remote">כל המכשירים ←</a>';
 }
