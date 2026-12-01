@@ -627,14 +627,16 @@ async function cabinetPage(main, force) {
     '<div class="cab-layout"><section class="card rack-card"><div class="card-top"><h2 style="margin:0">הארון שלי</h2><span class="small" id="rack-count"></span></div><div class="rack" id="rack"><div class="empty" style="color:#C9D1D6">טוען…</div></div>' +
     '<div class="small">סוויץ\' רגיל (לא מנוהל), פאנל ניתוב ואל-פסק לא נראים ברשת, אז מוסיפים אותם כאן ידנית.</div></section>' +
     '<div class="cab-main"><section class="card" id="cab-router"><div class="empty">מזהה את הנתב…</div></section>' +
+    '<section class="card" id="map-card"><h2>מפת הבית והרשת</h2><div class="empty">סורק…</div></section>' +
     '<section class="card"><div class="cat-tiles" id="cat-tiles"></div></section>' +
     '<section class="card"><div class="card-top"><h2 style="margin:0">מכשירים ברשת</h2><input class="i" id="dev-filter" placeholder="חיפוש לפי שם, IP או יצרן…" style="height:38px;width:240px;border-radius:20px"></div><div id="dev-list"><div class="empty">סורק… (כ-10 שניות בפעם הראשונה)</div></div></section></div></div>';
   $('#dev-filter').addEventListener('input', () => renderDevList());
   const tok = S.token;
   try {
-    const cab = await api('GET', '/api/cabinet');
+    const [cab, rooms] = await Promise.all([api('GET', '/api/cabinet'), api('GET', '/api/rooms')]);
     if (tok !== S.token) return;
     S.cab = cab;
+    S.rooms = rooms;
     renderRack();
   } catch (e) { toast(e.message, true); }
   try {
@@ -644,6 +646,7 @@ async function cabinetPage(main, force) {
     $('#cab-sub').innerHTML = net.devices.length + ' מכשירים מחוברים ברשת <span class="mono">' + esc(net.subnets.join(', ')) + '</span> · נסרק ' + timeAgo(net.scannedAt);
     renderRack();
     renderRouter();
+    renderMap();
     renderCatTiles();
     renderDevList();
   } catch (e) {
@@ -710,6 +713,131 @@ function modalForm(title, inner, formName) {
   document.body.appendChild(bg);
   const f = $('input,select', bg);
   if (f) f.focus();
+}
+
+// ---------- מפת הבית והרשת ----------
+function mapLayout() {
+  const devs = S.net.devices;
+  const router = devs.find((d) => d.gateway);
+  const cats = Object.keys(CAT_LABEL).filter((k) => k !== 'router' && devs.some((d) => d.category === k && !d.gateway));
+  const nodes = [];
+  const links = [];
+  const catPos = {};
+  const n = Math.max(cats.length, 1);
+  cats.forEach((k, i) => {
+    const a = (-90 + (i + 0.5) * 360 / n) * Math.PI / 180;
+    const cx = Math.cos(a) * 165;
+    const cy = Math.sin(a) * 165;
+    catPos[k] = { x: cx, y: cy, a };
+    links.push([0, 0, cx, cy, k]);
+    const list = devs.filter((d) => d.category === k && !d.gateway);
+    const span = Math.min((360 / n) * 0.86, list.length * 17) * Math.PI / 180;
+    list.forEach((d, j) => {
+      const t = list.length === 1 ? 0 : (j / (list.length - 1) - 0.5) * span;
+      const r = 300 + (j % 2) * 46;
+      const x = Math.cos(a + t) * r;
+      const y = Math.sin(a + t) * r;
+      nodes.push({ d, x, y, k });
+      links.push([cx, cy, x, y, k]);
+    });
+  });
+  return { router, cats, catPos, nodes, links };
+}
+
+function bboxFor(points, pad) {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
+  const size = Math.max(x1 - x0, y1 - y0);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  return [cx - size / 2, cy - size / 2, size, size];
+}
+
+function svgIcon(type, x, y, size, color) {
+  const s = size / 24;
+  return '<g transform="translate(' + (x - size / 2) + ',' + (y - size / 2) + ') scale(' + s + ')" fill="none" stroke="' + (color || '#fff') + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none">' + (CAT_ICON[type] || CAT_ICON.other) + '</g>';
+}
+
+function shortName(t, n) { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; }
+
+function renderMap() {
+  const el = $('#map-card');
+  if (!el || !S.net) return;
+  S.map = S.map || { view: 'net', focus: null, sel: null };
+  const m = S.map;
+  el.innerHTML = '<div class="card-top"><h2 style="margin:0">מפת הבית והרשת</h2><div class="seg" role="tablist">' +
+    '<button role="tab" class="' + (m.view === 'net' ? 'on' : '') + '" data-act="map-view" data-view="net">מפת רשת</button>' +
+    '<button role="tab" class="' + (m.view === 'home' ? 'on' : '') + '" data-act="map-view" data-view="home">מפת הבית</button></div></div>' +
+    '<div id="map-body"></div><div id="map-detail" class="map-detail"></div>';
+  if (m.view === 'net') renderNetMap(); else renderHomeMap();
+  renderMapDetail();
+}
+
+function renderNetMap() {
+  const m = S.map;
+  const L = mapLayout();
+  const focusPts = m.focus ? [[L.catPos[m.focus].x, L.catPos[m.focus].y]].concat(L.nodes.filter((n) => n.k === m.focus).map((n) => [n.x, n.y])) : null;
+  const vb = focusPts ? bboxFor(focusPts, 70) : [-420, -420, 840, 840];
+  const showLabels = !!m.focus || L.nodes.length <= 14;
+  const dim = (k) => (m.focus && k !== m.focus ? ' dim' : '');
+  let svg = '<svg class="netmap" viewBox="' + vb.join(' ') + '" role="img" aria-label="מפת הרשת: הנתב במרכז, סוגי המכשירים סביבו והמכשירים עצמם בחוץ">';
+  svg += L.links.map(([x1, y1, x2, y2, k]) => '<line class="ln' + dim(k) + '" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + (CAT_COLOR[k] || '#AEBAC1') + '"/>').join('');
+  // נתב במרכז
+  const rsel = L.router && m.sel === L.router.ip ? ' sel' : '';
+  svg += '<g class="nd router' + rsel + '" data-dev="' + (L.router ? esc(L.router.ip) : '') + '" tabindex="0"><circle r="46" fill="#00A884"/>' + svgIcon('router', 0, -6, 34) +
+    '<text y="30" class="t-in">נתב</text></g>';
+  // קטגוריות
+  L.cats.forEach((k) => {
+    const p = L.catPos[k];
+    const cnt = S.net.devices.filter((d) => d.category === k && !d.gateway).length;
+    svg += '<g class="nd cat' + dim(k) + (m.focus === k ? ' sel' : '') + '" data-cat="' + k + '" tabindex="0" transform="translate(' + p.x + ',' + p.y + ')">' +
+      '<circle r="34" fill="#fff" stroke="' + CAT_COLOR[k] + '" stroke-width="4"/>' + svgIcon(k, 0, -4, 26, CAT_COLOR[k]) +
+      '<circle cx="24" cy="-24" r="13" fill="' + CAT_COLOR[k] + '"/><text x="24" y="-19.5" class="t-badge">' + cnt + '</text>' +
+      '<text y="52" class="t-cat">' + esc(CAT_LABEL[k]) + '</text></g>';
+  });
+  // מכשירים
+  L.nodes.forEach((n) => {
+    const sel = m.sel === n.d.ip ? ' sel' : '';
+    svg += '<g class="nd dev' + dim(n.k) + sel + '" data-dev="' + esc(n.d.ip) + '" tabindex="0" transform="translate(' + n.x + ',' + n.y + ')">' +
+      '<circle class="hit" r="26" fill="transparent"/><circle r="19" fill="' + CAT_COLOR[n.k] + '"/>' + svgIcon(n.k, 0, 0, 20) +
+      (showLabels || sel ? '<text y="35" class="t-dev">' + esc(shortName(n.d.name || n.d.ip, 13)) + '</text>' : '') + '</g>';
+  });
+  svg += '</svg>';
+  $('#map-body').innerHTML = '<div class="map-hint">' + (m.focus ? '<button class="btn sm" data-act="map-back">→ כל הרשת</button> <span>' + esc(CAT_LABEL[m.focus]) + '</span>' : 'גע בסוג כדי להתקרב, ובמכשיר כדי לראות פרטים') + '</div>' + svg;
+}
+
+function renderHomeMap() {
+  const devs = S.net.devices;
+  const rooms = S.rooms || [];
+  const chip = (d) => '<button class="room-dev' + (S.map.sel === d.ip ? ' sel' : '') + '" data-act="map-sel" data-ip="' + esc(d.ip) + '" title="' + esc(d.name || d.ip) + '">' +
+    avatar(d.category, 38) + '<span>' + esc(shortName(d.name || d.ip, 14)) + '</span></button>';
+  const roomHtml = (name, list, extra) => '<div class="room' + (extra || '') + '"><div class="room-name"><span>' + esc(name) + '</span>' +
+    (extra ? '' : '<button class="room-x" data-act="room-del" data-room="' + esc(name) + '" aria-label="מחק חדר">✕</button>') + '</div>' +
+    '<div class="room-devs">' + (list.length ? list.map(chip).join('') : '<span class="small">ריק</span>') + '</div></div>';
+  const unassigned = devs.filter((d) => !d.room || !rooms.includes(d.room));
+  $('#map-body').innerHTML = '<div class="map-hint">גע במכשיר כדי לראות פרטים. כדי לשייך מכשיר לחדר: "שם, סוג וחדר".</div>' +
+    '<div class="house"><div class="roof"></div><div class="rooms">' + rooms.map((r) => roomHtml(r, devs.filter((d) => d.room === r))).join('') +
+    '<button class="room add" data-act="room-add"><span>+ הוסף חדר</span></button></div></div>' +
+    (unassigned.length ? roomHtml('לא משויכים לחדר (' + unassigned.length + ')', unassigned, ' tray') : '');
+}
+
+function renderMapDetail() {
+  const el = $('#map-detail');
+  const d = S.map.sel && S.net.devices.find((x) => x.ip === S.map.sel);
+  if (!d) { el.innerHTML = ''; el.hidden = true; return; }
+  el.hidden = false;
+  const web = ['router', 'nas', 'printer', 'camera', 'switch'].includes(d.category);
+  el.innerHTML = '<div class="dev-row" style="border:none;padding:0">' + avatar(d.category, 52) +
+    '<div style="min-width:0"><div class="dev-name" style="font-size:17px">' + esc(d.name || 'מכשיר ללא שם') + '</div>' +
+    '<div class="small">' + esc([d.categoryLabel, d.vendor, d.model].filter(Boolean).join(' · ')) + '</div>' +
+    '<div class="small">חדר: <b>' + esc(d.room || 'לא משויך') + '</b></div></div>' +
+    '<button class="room-x" data-act="map-close" aria-label="סגור" style="align-self:flex-start">✕</button></div>' +
+    '<div class="tiles" style="margin-top:4px"><div class="tile"><span class="small">כתובת IP</span><b class="mono" style="font-size:15px">' + esc(d.ip) + '</b></div>' +
+    '<div class="tile"><span class="small">MAC</span><b class="mono" style="font-size:13px">' + esc(d.mac || '—') + '</b></div></div>' +
+    '<div class="seen">' + d.seenBy.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' +
+    '<div class="row">' + (d.mac ? '<button class="btn primary sm" data-act="dev-edit" data-mac="' + esc(d.mac) + '">שם, סוג וחדר</button>' : '') +
+    (web ? '<a class="btn sm" href="http://' + esc(d.ip) + '" target="_blank" rel="noopener">פתח את ממשק המכשיר ↗</a>' : '') + '</div>';
+  if (window.innerWidth < 760) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 // ---------- גישה מרחוק ללוח הבקרה בלבד ----------
@@ -798,6 +926,17 @@ const actions = {
     await api('POST', '/api/computers/' + encodeURIComponent(S.pc) + '/kill', { pid: Number(el.dataset.pid) });
     toast(name + ' נסגר');
   },
+  'map-view'(el) { S.map.view = el.dataset.view; S.map.focus = null; renderMap(); },
+  'map-back'() { S.map.focus = null; renderNetMap(); },
+  'map-sel'(el) { S.map.sel = el.dataset.ip; if (S.map.view === 'home') renderHomeMap(); else renderNetMap(); renderMapDetail(); },
+  'map-close'() { S.map.sel = null; renderMap(); },
+  'room-add'() { modalForm('חדר חדש', '<label class="f">שם החדר<input class="i" name="name" required maxlength="30" placeholder="חדר אורחים"></label>', 'room-add'); },
+  async 'room-del'(el) {
+    if (!(await confirmBox('למחוק את החדר "' + el.dataset.room + '"?', 'המכשירים שבו יעברו ל"לא משויכים".', 'מחק'))) return;
+    S.rooms = await api('DELETE', '/api/rooms/' + encodeURIComponent(el.dataset.room));
+    S.net = await api('GET', '/api/network');
+    renderMap();
+  },
   async 'cab-scan'() { clearTimers(); S.token++; cabinetPage($('#main'), true); },
   'cab-add'() {
     const types = (S.cab && S.cab.types) || {};
@@ -824,7 +963,8 @@ const actions = {
     modalForm('שם וסוג למכשיר',
       '<p>' + esc(d.ip) + ' · <span class="mono">' + esc(d.mac) + '</span></p>' +
       '<label class="f">שם<input class="i" name="name" maxlength="60" value="' + esc(d.labeled || d.name ? d.name : '') + '" placeholder="מצלמת כניסה"></label>' +
-      '<label class="f">סוג<select class="i" name="type">' + Object.entries(S.net.categories).map(([k, v]) => '<option value="' + k + '"' + (k === d.category ? ' selected' : '') + '>' + esc(v) + '</option>').join('') + '</select></label>', 'dev-label');
+      '<label class="f">סוג<select class="i" name="type">' + Object.entries(S.net.categories).map(([k, v]) => '<option value="' + k + '"' + (k === d.category ? ' selected' : '') + '>' + esc(v) + '</option>').join('') + '</select></label>' +
+      '<label class="f">חדר<select class="i" name="room"><option value="">ללא חדר</option>' + (S.rooms || []).map((r) => '<option' + (r === d.room ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></label>', 'dev-label');
   },
   async 'ra-set'(el) {
     const mode = el.dataset.mode;
@@ -895,6 +1035,11 @@ const forms = {
     toast('נשמר');
     route();
   },
+  async 'room-add'(f, d) {
+    S.rooms = await api('POST', '/api/rooms', { name: d.name });
+    f.closest('.modal-bg').remove();
+    renderMap();
+  },
   async 'rack-add'(f, d) {
     await api('POST', '/api/cabinet', d);
     f.closest('.modal-bg').remove();
@@ -903,9 +1048,10 @@ const forms = {
     toast('נוסף לארון');
   },
   async 'dev-label'(f, d) {
-    await api('POST', '/api/network/label', { mac: S.editMac, name: d.name, type: d.type });
+    await api('POST', '/api/network/label', { mac: S.editMac, name: d.name, type: d.type, room: d.room });
     f.closest('.modal-bg').remove();
     S.net = await api('GET', '/api/network');
+    renderMap();
     renderCatTiles();
     renderDevList();
     toast('נשמר');
@@ -922,6 +1068,16 @@ document.addEventListener('click', async (e) => {
   if (!el || !actions[el.dataset.act]) return;
   e.preventDefault();
   try { await actions[el.dataset.act](el); } catch (err) { toast(err.message, true); el.disabled = false; }
+});
+
+document.addEventListener('click', (e) => {
+  const g = e.target.closest && e.target.closest('svg.netmap [data-dev], svg.netmap [data-cat]');
+  if (!g || !S.map) return;
+  if (g.dataset.cat) { S.map.focus = S.map.focus === g.dataset.cat ? null : g.dataset.cat; renderNetMap(); return; }
+  if (g.dataset.dev) { S.map.sel = g.dataset.dev; renderNetMap(); renderMapDetail(); }
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('svg.netmap .nd')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
 });
 
 document.addEventListener('submit', async (e) => {

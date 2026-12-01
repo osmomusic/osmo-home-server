@@ -224,6 +224,9 @@ route('POST', '/api/network/label', 'user', (req, res, p, body) => {
   network.setLabel(body);
   return { ok: true };
 });
+route('GET', '/api/rooms', 'user', () => network.rooms());
+route('POST', '/api/rooms', 'user', (req, res, p, body) => network.roomAdd(body.name));
+route('DELETE', '/api/rooms/:name', 'user', (req, res, p) => network.roomRemove(p.name));
 route('GET', '/api/cabinet', 'user', () => ({ items: network.rackList(), types: network.RACK_TYPES }));
 route('POST', '/api/cabinet', 'user', (req, res, p, body) => {
   const item = network.rackAdd(body);

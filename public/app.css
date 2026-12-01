@@ -408,3 +408,55 @@ table.list tbody tr:hover { background: #F5F6F6; }
   .topbar .logo { width: auto; flex: none; }
   .tb-name { max-width: none; flex: 0 1 auto; direction: ltr; }
 }
+
+/* ---------- מפת הבית והרשת ---------- */
+.seg { display: inline-flex; background: var(--panel); border-radius: 20px; padding: 3px; }
+.seg button { border: none; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); padding: 7px 14px; border-radius: 16px; cursor: pointer; min-height: 34px; }
+.seg button.on { background: #fff; color: var(--accent-dark); box-shadow: var(--shadow); }
+.map-hint { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.netmap { width: 100%; max-width: 640px; height: auto; aspect-ratio: 1; display: block; margin: 0 auto; touch-action: manipulation; }
+.netmap .ln { stroke-width: 2; opacity: .45; transition: opacity .2s; }
+.netmap .ln.dim, .netmap .nd.dim { opacity: .12; }
+.netmap .nd { cursor: pointer; outline: none; transition: opacity .2s; }
+.netmap .nd circle:not(.hit) { transition: transform .15s; }
+.netmap .nd:hover circle:not(.hit), .netmap .nd:focus-visible circle:not(.hit) { transform: scale(1.1); }
+.netmap .nd.sel circle:not(.hit):first-of-type, .netmap .dev.sel circle:nth-of-type(2) { stroke: #111B21; stroke-width: 4; }
+.netmap .router.sel circle { stroke: #111B21; stroke-width: 5; }
+.netmap text { font-family: "Segoe UI", Heebo, Arial, sans-serif; text-anchor: middle; pointer-events: none; }
+.netmap .t-in { fill: #fff; font-size: 14px; font-weight: 700; }
+.netmap .t-cat { fill: #3B4A54; font-size: 15px; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 5px; }
+.netmap .t-badge { fill: #fff; font-size: 13px; font-weight: 700; }
+.netmap .t-dev { fill: #111B21; font-size: 13px; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+.map-detail { background: var(--panel); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.map-detail[hidden] { display: none; }
+.map-detail .tiles .tile { background: #fff; }
+.room-x { width: 30px; height: 30px; border-radius: 50%; border: none; background: rgba(11,20,26,.06); color: var(--muted); cursor: pointer; font-size: 12px; flex: none; }
+.room-x:hover { background: rgba(11,20,26,.12); color: var(--text); }
+
+.house { position: relative; padding-top: 34px; }
+.roof { position: absolute; top: 0; left: 6%; right: 6%; height: 36px; background: linear-gradient(to bottom right, transparent 49%, #54656F 50%, #54656F 53%, transparent 54%) left / 50% 100% no-repeat,
+  linear-gradient(to bottom left, transparent 49%, #54656F 50%, #54656F 53%, transparent 54%) right / 50% 100% no-repeat; }
+.rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0; border: 5px solid #54656F; border-radius: 4px; background: #FBFAF6; }
+.room { border: 1.5px solid #C9CFD3; margin: -0.75px; padding: 10px; min-height: 120px; display: flex; flex-direction: column; gap: 8px; background: transparent; }
+.room-name { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; color: #3B4A54; }
+.room-name .room-x { width: 26px; height: 26px; opacity: .5; }
+.room-devs { display: flex; flex-wrap: wrap; gap: 6px; }
+.room-dev { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 70px; padding: 6px 2px; border: none; background: none; border-radius: 10px; cursor: pointer; font: inherit; font-size: 11px; color: var(--text); }
+.room-dev span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-dev:hover { background: rgba(0,168,132,.08); }
+.room-dev.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.room.add { align-items: center; justify-content: center; border-style: dashed; color: var(--accent-dark); font: inherit; font-weight: 600; cursor: pointer; }
+.room.add:hover { background: rgba(0,168,132,.05); }
+.room.tray { margin-top: 14px; border: 1.5px dashed #C9CFD3; border-radius: 10px; background: #fff; }
+
+@media (max-width: 760px) {
+  .rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .room { min-height: 100px; padding: 8px; }
+  .room-dev { width: 64px; }
+  .netmap { max-width: none; }
+  .seg button { padding: 7px 12px; }
+}
+.mono, td.num { unicode-bidi: isolate; direction: ltr; }
+.map-detail { position: relative; }
+.map-detail [data-act=map-close] { position: absolute; top: 10px; left: 10px; }
+.map-detail .dev-row { padding-left: 36px !important; }
