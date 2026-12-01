@@ -478,6 +478,47 @@ table.list tbody tr:hover { background: #F5F6F6; }
 .cx-go { font-size: 13px; font-weight: 700; color: var(--accent-dark); white-space: nowrap; }
 .cx-sub { min-height: 40px; padding: 6px 12px; margin-top: -4px; border-style: dashed; }
 .dev-side .row .btn.sm { min-height: 34px; }
+
+/* ---------- מערכות חשמל ---------- */
+.nav a[data-nav=electric]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354656F' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M13 2L4 14h7l-1 8 9-12h-7z'/%3E%3C/svg%3E"); }
+.sh-filter { flex-wrap: wrap; align-self: flex-start; }
+.sh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.sh { gap: 14px; }
+.sh-head { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.sh-name { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh.is-on { box-shadow: var(--shadow-lg), inset 0 0 0 2px var(--accent-soft); }
+.sw { width: 52px; height: 30px; border-radius: 15px; border: none; background: #C4CCD1; position: relative; cursor: pointer; flex: none; transition: background .15s; }
+.sw span { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: right .15s; }
+.sw.on { background: var(--accent); }
+.sw.on span { right: 25px; }
+.sw:disabled { opacity: .4; }
+.sh-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sh-chips button { border: 1px solid var(--line2); background: #fff; border-radius: 18px; padding: 0 14px; min-height: 36px; font: inherit; font-size: 13px; font-weight: 600; color: var(--soft); cursor: pointer; }
+.sh-chips button:hover { border-color: var(--accent); color: var(--accent-dark); }
+.sh-chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.boiler { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.power { width: 96px; height: 96px; border-radius: 50%; border: 3px solid #E9EDEF; background: #fff; color: #8696A0; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all .2s; }
+.power:hover { border-color: #F08A24; color: #F08A24; }
+.power.on { background: linear-gradient(145deg, #FFA94D, #F08A24); border-color: #F08A24; color: #fff; box-shadow: 0 6px 20px rgba(240, 138, 36, .4); }
+.boiler-state { font-size: 14px; color: var(--soft); }
+.ac { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.round { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line2); background: #fff; font-size: 24px; color: var(--accent-dark); cursor: pointer; }
+.round:hover:not(:disabled) { background: var(--panel); }
+.round:disabled { opacity: .35; cursor: default; }
+.ac-temp { text-align: center; display: flex; flex-direction: column; }
+.ac-temp b { font-size: 44px; line-height: 1.05; font-weight: 700; color: #3BA6E8; }
+.shut { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 14px; align-items: center; }
+.win { height: 110px; border: 5px solid #DFE5E7; border-radius: 6px; background: linear-gradient(#CDE9FA, #EAF6FD); position: relative; overflow: hidden; }
+.slats { position: absolute; top: 0; left: 0; right: 0; background: repeating-linear-gradient(#B9AEDB 0 7px, #9C8FCB 7px 9px); transition: height .4s; }
+.shut-ctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.shut-ctl label { width: 100%; }
+.sh input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+ol.steps { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--soft); line-height: 1.6; }
+@media (max-width: 760px) {
+  .sh-grid { grid-template-columns: 1fr; }
+  .sh-filter { overflow-x: auto; flex-wrap: nowrap; max-width: 100%; }
+  .sh-filter button { white-space: nowrap; }
+}
 .demo-ribbon{background:#FFF6D8;color:#54656F;font-size:13px;padding:9px 16px;text-align:center;box-shadow:0 1px 0.5px rgba(11,20,26,.13)}
 .demo-ribbon b{color:#008069;font-weight:700}
 .demo-ribbon a{color:#008069;font-weight:600}
@@ -652,6 +693,28 @@ table.list tbody tr:hover { background: #F5F6F6; }
   M.labels = {};
   M.ra = { mode: 'off' };
 
+
+  // ---- מערכות חשמל (נתוני דוגמה) ----
+  const SHI = (id, name, kind, extra) => Object.assign({ id, name, kind, state: 'off', on: false, available: true, power: null, currentTemp: null, targetTemp: null, hvacModes: [], minTemp: 16, maxTemp: 30, position: null, brightness: null, timerEndsAt: null }, extra || {});
+  M.sh = [
+    SHI('switch.boiler', 'דוד שמש – Switcher', 'boiler', { state: 'on', on: true, power: 2950, timerEndsAt: Date.now() + 23 * 60000 }),
+    SHI('climate.living_ac', 'מזגן סלון', 'ac', { state: 'cool', on: true, power: 1180, currentTemp: 27, targetTemp: 24, hvacModes: ['off', 'cool', 'heat', 'dry', 'fan_only', 'auto'] }),
+    SHI('climate.bedroom_ac', 'מזגן חדר שינה', 'ac', { state: 'off', currentTemp: 25, targetTemp: 23, hvacModes: ['off', 'cool', 'heat', 'dry', 'fan_only'] }),
+    SHI('climate.office_ac', 'מזגן חדר עבודה', 'ac', { state: 'off', currentTemp: 26, targetTemp: 22, hvacModes: ['off', 'cool', 'heat', 'auto'] }),
+    SHI('cover.living_shutter', 'תריס סלון', 'shutter', { state: 'open', on: true, position: 60 }),
+    SHI('cover.bedroom_shutter', 'תריס חדר שינה', 'shutter', { state: 'closed', position: 0 }),
+    SHI('cover.kids_shutter', 'תריס חדר ילדים', 'shutter', { state: 'open', on: true, position: 100 }),
+    SHI('light.living', 'תאורת סלון', 'light', { state: 'on', on: true, brightness: 70, power: 36 }),
+    SHI('light.entrance', 'מנורת כניסה', 'light', { brightness: 100 }),
+    SHI('light.kitchen', 'תאורת מטבח', 'light', { state: 'on', on: true, brightness: 100, power: 24 }),
+    SHI('switch.coffee', 'שקע מכונת קפה', 'plug'),
+    SHI('switch.washer', 'שקע מכונת כביסה', 'plug', { state: 'on', on: true, power: 410 }),
+    SHI('fan.bedroom', 'מאוורר תקרה – חדר שינה', 'fan')
+  ];
+  const shList = () => ({ at: Date.now(), items: M.sh, totalPower: M.sh.reduce((t, i) => t + (i.on && i.power ? i.power : 0), 0) });
+  const shBrief = () => { const c = shList(); const by = (k) => c.items.filter((i) => i.kind === k); return { total: c.items.length, totalPower: c.totalPower, boiler: by('boiler').map((b) => ({ name: b.name, on: b.on, timerEndsAt: b.timerEndsAt })), acOn: by('ac').filter((i) => i.on).length, acTotal: by('ac').length, shuttersOpen: by('shutter').filter((i) => i.on).length, shuttersTotal: by('shutter').length, lightsOn: by('light').filter((i) => i.on).length }; };
+  const POWER = { boiler: 2950, ac: 1150, light: 30, plug: 120, fan: 45 };
+
   const ev = (text) => M.events.unshift({ t: Date.now(), type: 'demo', text });
 
   function sys(id) {
@@ -685,7 +748,7 @@ table.list tbody tr:hover { background: #F5F6F6; }
     ['GET', /^\/api\/session$/, () => ({ loggedIn: M.loggedIn, needsSetup: false, canSetup: false, name: M.name, version: '0.1.0 · הדגמה' })],
     ['POST', /^\/api\/login$/, () => { M.loggedIn = true; ev('כניסה למערכת'); return { ok: true }; }],
     ['POST', /^\/api\/logout$/, () => { M.loggedIn = false; return { ok: true }; }],
-    ['GET', /^\/api\/overview$/, () => ({ system: { ok: true, data: sys('server') }, adguard: { ok: true, data: adg() }, tailscale: { ok: true, data: ts() }, nextcloud: { ok: true, data: nc() }, network: { ok: true, data: { scannedAt: Date.now() - 20000, total: M.net.devices.length, counts: M.net.counts, router: M.net.router } }, events: M.events.slice(0, 12) })],
+    ['GET', /^\/api\/overview$/, () => ({ system: { ok: true, data: sys('server') }, adguard: { ok: true, data: adg() }, tailscale: { ok: true, data: ts() }, nextcloud: { ok: true, data: nc() }, network: { ok: true, data: { scannedAt: Date.now() - 20000, total: M.net.devices.length, counts: M.net.counts, router: M.net.router } }, smarthome: { ok: true, data: shBrief() }, events: M.events.slice(0, 12) })],
     ['GET', /^\/api\/adguard$/, adg],
     ['POST', /^\/api\/adguard\/protection$/, (b) => { M.protection = !!b.enabled; ev(b.enabled ? 'חסימת הפרסומות הופעלה' : 'חסימת הפרסומות הושבתה'); return { ok: true }; }],
     ['GET', /^\/api\/tailscale$/, ts],
@@ -724,6 +787,22 @@ table.list tbody tr:hover { background: #F5F6F6; }
     ['GET', /^\/api\/network/, () => { M.net.scannedAt = Date.now() - 20000; return M.net; }],
     ['POST', /^\/api\/network\/label$/, (b) => { const d = M.net.devices.find((x) => x.mac === b.mac); if (b.name) d.name = b.name; if (b.type) { d.category = b.type; d.categoryLabel = CATS[b.type]; } d.room = b.room || ''; d.labeled = true; M.net.counts = Object.fromEntries(Object.keys(CATS).map((k) => [k, M.net.devices.filter((x) => x.category === k).length])); return { ok: true }; }],
 
+
+    ['GET', /^\/api\/smarthome$/, () => shList()],
+    ['POST', /^\/api\/smarthome\/([^/]+)$/, (b, m) => {
+      const i = M.sh.find((x) => x.id === decodeURIComponent(m[1])); if (!i) err(404, 'לא נמצא');
+      const setOn = (on) => { i.on = on; if (i.kind === 'ac') i.state = on ? (i.state === 'off' ? 'cool' : i.state) : 'off'; else if (i.kind === 'shutter') { i.state = on ? 'open' : 'closed'; i.position = on ? 100 : 0; } else i.state = on ? 'on' : 'off'; i.power = on ? POWER[i.kind] || null : null; if (!on) i.timerEndsAt = null; };
+      if (b.op === 'on') { setOn(true); i.timerEndsAt = null; }
+      else if (b.op === 'off') setOn(false);
+      else if (b.op === 'on_for') { setOn(true); i.timerEndsAt = Date.now() + b.value * 60000; }
+      else if (b.op === 'stop') {}
+      else if (b.op === 'position') { i.position = b.value; i.on = b.value > 0; i.state = i.on ? 'open' : 'closed'; }
+      else if (b.op === 'temp') i.targetTemp = b.value;
+      else if (b.op === 'mode') { i.state = b.value; i.on = b.value !== 'off'; i.power = i.on ? POWER.ac : null; }
+      else if (b.op === 'brightness') { i.brightness = b.value; i.on = true; i.state = 'on'; i.power = Math.round(b.value * 0.5); }
+      ev(i.name + ': ' + ({ on: 'הופעל', off: 'כובה', on_for: 'הופעל ל-' + b.value + ' דקות', stop: 'נעצר', position: 'הוזז ל-' + b.value + '%', temp: b.value + '°', mode: b.value, brightness: 'עוצמה ' + b.value + '%' }[b.op]) + ' (הדגמה)');
+      return { ok: true };
+    }],
     ['GET', /^\/api\/rooms$/, () => M.rooms],
     ['POST', /^\/api\/rooms$/, (b) => { const n = String(b.name || '').trim(); if (!n) err(400, 'צריך שם לחדר'); if (M.rooms.includes(n)) err(400, 'כבר יש חדר בשם הזה'); M.rooms.push(n); return M.rooms; }],
     ['DELETE', /^\/api\/rooms\/(.+)$/, (b, m) => { const n = decodeURIComponent(m[1]); M.rooms = M.rooms.filter((r) => r !== n); M.net.devices.forEach((d) => { if (d.room === n) d.room = ''; }); return M.rooms; }],
@@ -749,7 +828,7 @@ table.list tbody tr:hover { background: #F5F6F6; }
     ['POST', /^\/api\/computers\/([^/]+)\/kill$/, (b, m) => { const list = M.procs[m[1]]; const p = list.find((x) => x.pid === b.pid); if (!p) err(404, 'התהליך לא נמצא'); M.procs[m[1]] = list.filter((x) => x !== p); ev('נסגר תהליך ' + p.name); return { ok: true, name: p.name }; }],
     ['POST', /^\/api\/computers\/([^/]+)\/power$/, (b) => { ev({ restart: 'הפעלה מחדש', shutdown: 'כיבוי', cancel: 'ביטול כיבוי' }[b.action] + ' (הדגמה – לא באמת)'); return { ok: true }; }],
     ['POST', /^\/api\/computers\/([^/]+)\/wake$/, (b, m) => { const c = M.computers.find((x) => x.id === m[1]); ev('נשלחה פקודת הדלקה ל-' + c.name); setTimeout(() => { c.offline = false; M.procs[c.id] = M.procs[c.id] || [{ pid: 5000, name: 'explorer', cpuBase: 1, mem: 120 * MB, title: '' }, { pid: 5012, name: 'Minecraft', cpuBase: 12, mem: 1.4 * GB, title: 'Minecraft 1.21' }]; }, 6000); return { ok: true }; }],
-    ['GET', /^\/api\/settings$/, () => ({ name: M.name, port: 8420, agentToken: M.agentToken, lanIp: '192.168.1.50', addresses: [{ ip: '192.168.1.50', tailscale: false }, { ip: '100.101.12.50', tailscale: true }], adguard: { url: 'http://127.0.0.1:3000', user: 'admin', passSet: true }, nextcloud: { url: 'https://192.168.1.50:11000', user: 'rafi', appPasswordSet: true, allowSelfSigned: true }, tailscale: { cli: '' } })],
+    ['GET', /^\/api\/settings$/, () => ({ name: M.name, port: 8420, agentToken: M.agentToken, lanIp: '192.168.1.50', addresses: [{ ip: '192.168.1.50', tailscale: false }, { ip: '100.101.12.50', tailscale: true }], adguard: { url: 'http://127.0.0.1:3000', user: 'admin', passSet: true }, nextcloud: { url: 'https://192.168.1.50:11000', user: 'rafi', appPasswordSet: true, allowSelfSigned: true }, tailscale: { cli: '' }, homeassistant: { url: 'http://192.168.1.50:8123', tokenSet: true, allowSelfSigned: true } })],
     ['POST', /^\/api\/settings$/, (b) => { if (b.name) M.name = b.name; ev('ההגדרות עודכנו'); return { ok: true }; }],
     ['POST', /^\/api\/password$/, () => ({ ok: true })],
     ['POST', /^\/api\/agent-token\/rotate$/, () => { M.agentToken = Array.from({ length: 48 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join(''); return { agentToken: M.agentToken }; }]
@@ -954,6 +1033,7 @@ const PAGES = [
   ['ports', 'פורטים בנתב'],
   ['computers', 'מחשבים ברשת'],
   ['cabinet', 'ארון התקשורת'],
+  ['electric', 'מערכות חשמל'],
   ['settings', 'הגדרות'],
   ['install', 'איך מתקינים']
 ];
@@ -1010,8 +1090,8 @@ document.addEventListener('click', (e) => {
 const TABS = [
   ['dashboard', 'בית', '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'],
   ['cabinet', 'ארון', '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 7h8M8 12h8M8 17h8"/>'],
-  ['computers', 'מחשבים', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'],
-  ['remote', 'מרחוק', '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>']
+  ['electric', 'חשמל', '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'],
+  ['computers', 'מחשבים', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>']
 ];
 const tabIcon = (d) => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 
@@ -1056,7 +1136,7 @@ function route() {
   const main = $('#main');
   if (!main) return;
   main.innerHTML = '<div class="empty">טוען…</div>';
-  ({ dashboard, adguard: adguardPage, remote, ports, computers: computersPage, cabinet: cabinetPage, settings, install: window.installPage })[page](main);
+  ({ dashboard, adguard: adguardPage, remote, ports, computers: computersPage, cabinet: cabinetPage, electric: electricPage, settings, install: window.installPage })[page](main);
 }
 window.addEventListener('hashchange', () => { if (S.session && S.session.loggedIn !== false) route(); });
 
@@ -1066,6 +1146,7 @@ function dashboard(main) {
     '<div class="row"><button class="btn" data-act="refresh">רענן</button></div></div>' +
     '<div class="grid3"><section class="card" id="d-nc"></section><section class="card" id="d-ag"></section><section class="card" id="d-ts"></section></div>' +
     '<section class="card" id="d-net"></section>' +
+    '<section class="card" id="d-home"></section>' +
     '<section class="card" id="d-sys"></section>' +
     '<div class="grid2"><section class="card" id="d-dev"></section><section class="card" id="d-ev"></section></div>';
   every(15000, loadOverview);
@@ -1079,6 +1160,7 @@ async function loadOverview() {
   renderAg(o.adguard);
   renderTs(o.tailscale);
   renderNet(o.network);
+  renderHome(o.smarthome);
   renderSys(o.system);
   renderDevices(o.tailscale);
   renderEvents(o.events);
@@ -1406,6 +1488,12 @@ async function settings(main) {
     '<label class="check"><input type="checkbox" name="allowSelfSigned"' + (s.nextcloud.allowSelfSigned ? ' checked' : '') + '> לקבל תעודת אבטחה עצמית (רשת ביתית)</label>' +
     '<button class="btn primary">שמור</button></form></section>' +
 
+    '<section class="card"><h2>בית חכם (Home Assistant)</h2><form data-form="settings" data-section="homeassistant" class="form-col">' +
+    '<label class="f">כתובת<input class="i ltr" name="url" value="' + esc((s.homeassistant || {}).url || '') + '" placeholder="http://192.168.1.50:8123"></label>' +
+    '<label class="f">Long-Lived Access Token' + ((s.homeassistant || {}).tokenSet ? ' (שמור – השאר ריק כדי לא לשנות)' : '') + '<input class="i ltr" type="password" name="token" autocomplete="off"></label>' +
+    '<label class="check"><input type="checkbox" name="allowSelfSigned"' + ((s.homeassistant || {}).allowSelfSigned !== false ? ' checked' : '') + '> לקבל תעודת אבטחה עצמית (רשת ביתית)</label>' +
+    '<button class="btn primary">שמור</button></form></section>' +
+
     '<section class="card"><h2>Tailscale</h2><form data-form="settings" data-section="tailscale" class="form-col">' +
     '<label class="f">נתיב לתוכנה (ריק = אוטומטי)<input class="i ltr" name="cli" value="' + esc(s.tailscale.cli) + '" placeholder="C:\\Program Files\\Tailscale\\tailscale.exe"></label>' +
     '<button class="btn primary">שמור</button></form></section>' +
@@ -1683,6 +1771,128 @@ function renderMapDetail() {
 }
 
 
+// ---------- מערכות חשמל (בית חכם) ----------
+Object.assign(CAT_ICON, {
+  boiler: '<rect x="6" y="3" width="12" height="18" rx="4"/><path d="M12 9c1.5 1.6 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .5-2 2-3.6z"/>',
+  ac: '<path d="M12 2v20M4.9 6.5l14.2 11M4.9 17.5l14.2-11M9 4l3 2 3-2M9 20l3-2 3 2"/>',
+  shutter: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 7h16M4 11h16M4 15h16"/>',
+  light: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/>',
+  plug: '<path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/>',
+  fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 2 3-1 5M14 12c4 0 7 1 7 4 0 2-3 2-5-1M12 14c0 4-1 7-4 7-2 0-2-3 1-5M10 12c-4 0-7-1-7-4 0-2 3-2 5 1"/>'
+});
+Object.assign(CAT_COLOR, { boiler: '#F08A24', ac: '#3BA6E8', shutter: '#8E7CC3', light: '#E8B007', plug: '#2D9C9C', fan: '#53BDEB' });
+const SH_KINDS = [['all', 'הכול'], ['boiler', 'דוד שמש'], ['ac', 'מיזוג'], ['shutter', 'תריסים'], ['light', 'תאורה'], ['plug', 'שקעים'], ['fan', 'מאווררים']];
+const HVAC_LABEL = { off: 'כבוי', cool: 'קירור', heat: 'חימום', auto: 'אוטומטי', heat_cool: 'אוטומטי', dry: 'ייבוש', fan_only: 'מאוורר' };
+
+function renderHome(r) {
+  const el = $('#d-home');
+  if (!el) return;
+  if (!r || !r.ok) {
+    el.innerHTML = '<div class="card-top"><div class="card-title">' + catIcon('boiler', 22, '#F08A24') + 'מערכות חשמל</div>' + badge('off', r && r.notConfigured ? 'לא מחובר' : 'לא זמין') + '</div>' +
+      '<div class="lines">' + (r && r.notConfigured ? 'חבר את הבית החכם כדי לשלוט בדוד, במזגנים ובתריסים מכאן.' : esc(r ? r.error : '')) + '</div><a href="#/electric">למערכות החשמל ←</a>';
+    return;
+  }
+  const d = r.data;
+  const b = d.boiler[0];
+  el.innerHTML = '<div class="card-top"><div class="card-title">' + catIcon('boiler', 22, '#F08A24') + 'מערכות חשמל</div><span class="small">צריכה עכשיו: <b dir="ltr">' + fmtNum(d.totalPower) + ' W</b></span></div>' +
+    '<div class="chips">' +
+    (b ? '<a class="chip" href="#/electric">' + avatar('boiler', 26) + '<span>דוד שמש</span><b>' + (b.on ? 'דולק' + (b.timerEndsAt ? ' · עוד ' + Math.max(1, Math.round((b.timerEndsAt - Date.now()) / 60000)) + ' דק׳' : '') : 'כבוי') + '</b></a>' : '') +
+    (d.acTotal ? '<a class="chip" href="#/electric">' + avatar('ac', 26) + '<span>מזגנים פועלים</span><b>' + d.acOn + '/' + d.acTotal + '</b></a>' : '') +
+    (d.shuttersTotal ? '<a class="chip" href="#/electric">' + avatar('shutter', 26) + '<span>תריסים פתוחים</span><b>' + d.shuttersOpen + '/' + d.shuttersTotal + '</b></a>' : '') +
+    '<a class="chip" href="#/electric">' + avatar('light', 26) + '<span>אורות דולקים</span><b>' + d.lightsOn + '</b></a></div>' +
+    '<a href="#/electric">לכל מערכות החשמל ←</a>';
+}
+
+function electricPage(main) {
+  S.shFilter = S.shFilter || 'all';
+  main.innerHTML = '<div class="head"><div><h1>מערכות חשמל</h1><div class="sub" id="sh-sub">מתחבר לבית החכם…</div></div></div>' +
+    '<div class="seg sh-filter" id="sh-filter"></div><div id="sh-body"><div class="empty">טוען…</div></div>';
+  every(8000, loadSmartHome);
+}
+
+async function loadSmartHome() {
+  const tok = S.token;
+  let d;
+  try { d = await api('GET', '/api/smarthome'); } catch (e) {
+    if (tok !== S.token) return;
+    $('#sh-sub').textContent = 'הבית החכם לא מחובר';
+    $('#sh-filter').innerHTML = '';
+    $('#sh-body').innerHTML = shSetupCard(e.message);
+    return;
+  }
+  if (tok !== S.token) return;
+  const busy = document.activeElement && document.activeElement.type === 'range';
+  S.sh = d;
+  $('#sh-sub').innerHTML = d.items.length + ' מערכות · צריכה עכשיו <b dir="ltr">' + fmtNum(d.totalPower) + ' W</b>';
+  const counts = {};
+  d.items.forEach((i) => { counts[i.kind] = (counts[i.kind] || 0) + 1; });
+  $('#sh-filter').innerHTML = SH_KINDS.filter(([k]) => k === 'all' || counts[k]).map(([k, l]) =>
+    '<button class="' + (S.shFilter === k ? 'on' : '') + '" data-act="sh-filter" data-kind="' + k + '">' + l + (k === 'all' ? '' : ' ' + counts[k]) + '</button>').join('');
+  if (!busy) renderSmartHome();
+}
+
+function shSetupCard(msg) {
+  return '<section class="card"><div class="card-top"><h2 style="margin:0">חיבור הבית החכם</h2>' + badge('off', 'לא מחובר') + '</div>' +
+    '<div class="lines">Osmo שולט בדוד השמש, במזגנים, בתריסים, בתאורה ובשקעים דרך <b>Home Assistant</b> – תוכנה חינמית שמדברת עם מאות מותגים: ' +
+    'Switcher, Shelly, Sonoff, Tuya / Smart Life, Philips Hue, Sensibo ו-Broadlink (למזגנים רגילים עם שלט), ועוד.</div>' +
+    '<ol class="steps"><li>מתקינים Home Assistant (על המחשב הזה או על Raspberry Pi) ומוסיפים בו את המכשירים.</li>' +
+    '<li>ב-Home Assistant: הפרופיל שלך ← אבטחה ← <b>Long-Lived Access Token</b> ← יצירה והעתקה.</li>' +
+    '<li>כאן ב<a href="#/settings">הגדרות</a>: מדביקים את הכתובת (למשל <span class="mono">http://192.168.1.50:8123</span>) ואת הטוקן.</li></ol>' +
+    (msg ? '<div class="small">' + esc(msg) + '</div>' : '') + '<a class="btn primary" href="#/settings">לחיבור בהגדרות</a></section>';
+}
+
+function sw(item) {
+  return '<button class="sw' + (item.on ? ' on' : '') + '" role="switch" aria-checked="' + item.on + '" aria-label="' + esc(item.name) + '" data-act="sh-toggle" data-id="' + esc(item.id) + '"' + (item.available ? '' : ' disabled') + '><span></span></button>';
+}
+
+function shCard(i) {
+  const head = '<div class="sh-head">' + avatar(i.kind, 42) + '<div style="min-width:0"><div class="sh-name">' + esc(i.name) + '</div><div class="small">' +
+    (!i.available ? 'לא זמין' : i.kind === 'shutter' ? (i.position != null ? 'פתוח ' + i.position + '%' : (i.on ? 'פתוח' : 'סגור')) : i.kind === 'ac' ? (i.on ? HVAC_LABEL[i.state] || 'פועל' : 'כבוי') : (i.on ? 'דולק' : 'כבוי')) +
+    (i.power && i.on ? ' · <span dir="ltr">' + fmtNum(i.power) + ' W</span>' : '') + '</div></div>' +
+    (['ac', 'shutter', 'boiler'].includes(i.kind) ? '' : sw(i)) + '</div>';
+  let body = '';
+  if (i.kind === 'boiler') {
+    const left = i.timerEndsAt ? Math.max(1, Math.round((i.timerEndsAt - Date.now()) / 60000)) : 0;
+    body = '<div class="boiler"><button class="power' + (i.on ? ' on' : '') + '" data-act="sh-toggle" data-id="' + esc(i.id) + '" aria-pressed="' + i.on + '" aria-label="' + (i.on ? 'כבה' : 'הדלק') + ' את ' + esc(i.name) + '">' +
+      '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8M7 6.5a7 7 0 1 0 10 0"/></svg></button>' +
+      '<div class="boiler-state">' + (i.on ? (left ? 'דולק · נכבה בעוד <b>' + left + ' דק׳</b>' : 'דולק') : 'כבוי') + '</div>' +
+      '<div class="sh-chips">' + [20, 30, 45, 60].map((m) => '<button data-act="sh-for" data-id="' + esc(i.id) + '" data-min="' + m + '">' + m + ' דק׳</button>').join('') + '</div></div>';
+  } else if (i.kind === 'ac') {
+    const modes = (i.hvacModes.length ? i.hvacModes : ['off', 'cool', 'heat']).filter((m, k, a) => HVAC_LABEL[m] && a.findIndex((x) => HVAC_LABEL[x] === HVAC_LABEL[m]) === k);
+    body = '<div class="ac"><button class="round" data-act="sh-temp" data-id="' + esc(i.id) + '" data-d="-1" aria-label="הורד טמפרטורה"' + (i.on ? '' : ' disabled') + '>−</button>' +
+      '<div class="ac-temp"><b dir="ltr">' + (i.targetTemp != null ? i.targetTemp + '°' : '—') + '</b><span class="small">' + (i.currentTemp != null ? 'בחדר ' + i.currentTemp + '°' : '') + '</span></div>' +
+      '<button class="round" data-act="sh-temp" data-id="' + esc(i.id) + '" data-d="1" aria-label="העלה טמפרטורה"' + (i.on ? '' : ' disabled') + '>+</button></div>' +
+      '<div class="sh-chips">' + modes.map((m) => '<button class="' + (i.state === m ? 'on' : '') + '" data-act="sh-mode" data-id="' + esc(i.id) + '" data-mode="' + m + '">' + HVAC_LABEL[m] + '</button>').join('') + '</div>';
+  } else if (i.kind === 'shutter') {
+    const pos = i.position != null ? i.position : (i.on ? 100 : 0);
+    body = '<div class="shut"><div class="win" aria-hidden="true"><div class="slats" style="height:' + (100 - pos) + '%"></div></div>' +
+      '<div class="shut-ctl"><button class="btn sm" data-act="sh-op" data-op="on" data-id="' + esc(i.id) + '">פתח</button>' +
+      '<button class="btn sm" data-act="sh-op" data-op="stop" data-id="' + esc(i.id) + '">עצור</button>' +
+      '<button class="btn sm" data-act="sh-op" data-op="off" data-id="' + esc(i.id) + '">סגור</button>' +
+      (i.position != null ? '<label class="small">מיקום<input type="range" min="0" max="100" step="5" value="' + pos + '" data-sh-range="position" data-id="' + esc(i.id) + '" aria-label="מיקום התריס"></label>' : '') + '</div></div>';
+  } else if (i.kind === 'light' && i.brightness != null) {
+    body = '<label class="small">עוצמה<input type="range" min="1" max="100" value="' + (i.on ? i.brightness : 0) + '" data-sh-range="brightness" data-id="' + esc(i.id) + '" aria-label="עוצמת אור"></label>';
+  }
+  return '<section class="card sh sh-' + i.kind + (i.on ? ' is-on' : '') + '">' + head + body + '</section>';
+}
+
+function renderSmartHome() {
+  const items = S.sh.items.filter((i) => S.shFilter === 'all' || i.kind === S.shFilter);
+  $('#sh-body').innerHTML = items.length ? '<div class="sh-grid">' + items.map(shCard).join('') + '</div>' : '<div class="empty">אין מערכות מהסוג הזה.</div>';
+}
+
+async function shAct(id, op, value) {
+  const item = S.sh && S.sh.items.find((x) => x.id === id);
+  await api('POST', '/api/smarthome/' + encodeURIComponent(id), { op, value, name: item ? item.name : '' });
+  await loadSmartHome();
+}
+
+document.addEventListener('change', async (e) => {
+  const r = e.target.closest && e.target.closest('[data-sh-range]');
+  if (!r) return;
+  try { await shAct(r.dataset.id, r.dataset.shRange, Number(r.value)); r.blur(); } catch (err) { toast(err.message, true); }
+});
+
 // ---------- התחברות למכשיר ----------
 const CONNECT_ICON = {
   web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
@@ -1807,6 +2017,20 @@ const actions = {
     el.disabled = true;
     await api('POST', '/api/computers/' + encodeURIComponent(S.pc) + '/kill', { pid: Number(el.dataset.pid) });
     toast(name + ' נסגר');
+  },
+  'sh-filter'(el) { S.shFilter = el.dataset.kind; document.querySelectorAll('#sh-filter button').forEach((b) => b.classList.toggle('on', b === el)); renderSmartHome(); },
+  async 'sh-toggle'(el) {
+    const i = S.sh.items.find((x) => x.id === el.dataset.id);
+    el.disabled = true;
+    await shAct(i.id, i.on ? 'off' : 'on');
+  },
+  async 'sh-for'(el) { await shAct(el.dataset.id, 'on_for', Number(el.dataset.min)); toast('הדוד יידלק ל-' + el.dataset.min + ' דקות ויכבה לבד'); },
+  async 'sh-op'(el) { await shAct(el.dataset.id, el.dataset.op); },
+  async 'sh-mode'(el) { await shAct(el.dataset.id, 'mode', el.dataset.mode); },
+  async 'sh-temp'(el) {
+    const i = S.sh.items.find((x) => x.id === el.dataset.id);
+    const t = Math.max(i.minTemp, Math.min(i.maxTemp, (i.targetTemp || 24) + Number(el.dataset.d)));
+    await shAct(i.id, 'temp', t);
   },
   'dev-connect'(el) { connectModal(el.dataset.ip); },
   async 'cx-copy'(el) {
@@ -2050,6 +2274,7 @@ document.addEventListener('submit', async (e) => {
       li('<b>ענן קבצים פרטי</b>: גיבוי תמונות מהנייד, יומן ואנשי קשר, במקום Google Drive (Nextcloud)') +
       li('<b>גישה מרחוק מוצפנת</b> מהטלפון, מכל מקום בעולם, בלי לפתוח פורטים (Tailscale)') +
       li('<b>ארון התקשורת</b>: כל מי שמחובר לרשת – נתב, מצלמות, בית חכם, טלוויזיות, מדפסות וטלפונים – מזוהה אוטומטית') +
+      li('<b>מערכות חשמל</b>: דוד שמש עם טיימר, מזגנים, תריסים, תאורה ושקעים חכמים – שליטה מכל מקום וצריכת חשמל בזמן אמת') +
       li('<b>מפת הבית והרשת</b>: נוגעים במכשיר על המפה ורואים מה הוא, איפה הוא בבית ואיך נכנסים אליו') +
       li('<b>גישה מרחוק לתוכנה בלבד</b>: רואים מהטלפון מי מחובר בבית, בלי גישה למחשב עצמו') +
       li('<b>שליטה בפורטים של הנתב</b>, עם אזהרות כשמשהו מסוכן') +

@@ -18,6 +18,7 @@ const upnp = require('./lib/upnp');
 const computers = require('./lib/computers');
 const network = require('./lib/network');
 const remoteAccess = require('./lib/remote');
+const smarthome = require('./lib/smarthome');
 
 const VERSION = '0.1.0';
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -135,12 +136,12 @@ route('POST', '/api/logout', 'public', (req) => {
 
 // לוח בקרה
 route('GET', '/api/overview', 'user', async () => {
-  const [sys, ag, ts, nc] = await Promise.all([
-    settled(system.info()), settled(adguard.summary()), settled(tailscale.status()), settled(nextcloud.summary())
+  const [sys, ag, ts, nc, sh] = await Promise.all([
+    settled(system.info()), settled(adguard.summary()), settled(tailscale.status()), settled(nextcloud.summary()), settled(smarthome.summary())
   ]);
   const net = network.peek();
   const netSummary = net ? { ok: true, data: { scannedAt: net.scannedAt, total: net.devices.length, counts: net.counts, router: net.router } } : { ok: false, scanning: true };
-  return { system: sys, adguard: ag, tailscale: ts, nextcloud: nc, network: netSummary, events: events.recent(12) };
+  return { system: sys, adguard: ag, tailscale: ts, nextcloud: nc, network: netSummary, smarthome: sh, events: events.recent(12) };
 });
 
 // AdGuard
@@ -218,6 +219,15 @@ function computerName(id) {
   return c ? c.name : id;
 }
 
+// מערכות חשמל (בית חכם)
+route('GET', '/api/smarthome', 'user', () => smarthome.list());
+route('POST', '/api/smarthome/:id', 'user', async (req, res, p, body) => {
+  await smarthome.act(p.id, body.op, body.value);
+  const what = { on: 'הופעל', off: 'כובה', on_for: 'הופעל ל-' + body.value + ' דקות', stop: 'נעצר', position: 'הוזז ל-' + body.value + '%', temp: 'טמפרטורה ' + body.value + '°', mode: 'מצב ' + body.value, brightness: 'עוצמה ' + body.value + '%' }[body.op] || body.op;
+  events.add('smarthome', (body.name || p.id) + ': ' + what);
+  return { ok: true };
+});
+
 // ארון התקשורת
 route('GET', '/api/network', 'user', (req, res, p, body, q) => network.get(q.get('refresh') === '1'));
 route('POST', '/api/network/label', 'user', (req, res, p, body) => {
@@ -265,7 +275,8 @@ route('GET', '/api/settings', 'user', () => ({
   addresses: system.addresses(),
   adguard: { url: cfg.adguard.url, user: cfg.adguard.user, passSet: !!cfg.adguard.pass },
   nextcloud: { url: cfg.nextcloud.url, user: cfg.nextcloud.user, appPasswordSet: !!cfg.nextcloud.appPassword, allowSelfSigned: !!cfg.nextcloud.allowSelfSigned },
-  tailscale: { cli: cfg.tailscale.cli }
+  tailscale: { cli: cfg.tailscale.cli },
+  homeassistant: { url: cfg.homeassistant.url, tokenSet: !!cfg.homeassistant.token, allowSelfSigned: !!cfg.homeassistant.allowSelfSigned }
 }));
 
 route('POST', '/api/settings', 'user', (req, res, p, body) => {
@@ -289,6 +300,11 @@ route('POST', '/api/settings', 'user', (req, res, p, body) => {
     cfg.nextcloud.allowSelfSigned = !!body.nextcloud.allowSelfSigned;
   }
   if (body.tailscale) cfg.tailscale.cli = str(body.tailscale.cli);
+  if (body.homeassistant) {
+    cfg.homeassistant.url = checkUrl(str(body.homeassistant.url));
+    if (body.homeassistant.token) cfg.homeassistant.token = String(body.homeassistant.token).trim();
+    cfg.homeassistant.allowSelfSigned = !!body.homeassistant.allowSelfSigned;
+  }
   config.save();
   events.add('settings', 'ההגדרות עודכנו');
   return { ok: true };
@@ -329,7 +345,7 @@ route('POST', '/agent/power', 'agent', async (req, res, p, body) => {
 
 // ---------- קבצים סטטיים ----------
 function serveStatic(req, res, pathname) {
-  const isPage = /^\/(dashboard|adguard|remote|ports|computers|cabinet|settings)\/?$/.test(pathname);
+  const isPage = /^\/(dashboard|adguard|remote|ports|computers|cabinet|electric|settings)\/?$/.test(pathname);
   let rel = pathname === '/' || isPage ? '/index.html' : pathname;
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'Forbidden');

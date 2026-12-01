@@ -470,3 +470,44 @@ table.list tbody tr:hover { background: #F5F6F6; }
 .cx-go { font-size: 13px; font-weight: 700; color: var(--accent-dark); white-space: nowrap; }
 .cx-sub { min-height: 40px; padding: 6px 12px; margin-top: -4px; border-style: dashed; }
 .dev-side .row .btn.sm { min-height: 34px; }
+
+/* ---------- מערכות חשמל ---------- */
+.nav a[data-nav=electric]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354656F' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M13 2L4 14h7l-1 8 9-12h-7z'/%3E%3C/svg%3E"); }
+.sh-filter { flex-wrap: wrap; align-self: flex-start; }
+.sh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.sh { gap: 14px; }
+.sh-head { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.sh-name { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh.is-on { box-shadow: var(--shadow-lg), inset 0 0 0 2px var(--accent-soft); }
+.sw { width: 52px; height: 30px; border-radius: 15px; border: none; background: #C4CCD1; position: relative; cursor: pointer; flex: none; transition: background .15s; }
+.sw span { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: right .15s; }
+.sw.on { background: var(--accent); }
+.sw.on span { right: 25px; }
+.sw:disabled { opacity: .4; }
+.sh-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sh-chips button { border: 1px solid var(--line2); background: #fff; border-radius: 18px; padding: 0 14px; min-height: 36px; font: inherit; font-size: 13px; font-weight: 600; color: var(--soft); cursor: pointer; }
+.sh-chips button:hover { border-color: var(--accent); color: var(--accent-dark); }
+.sh-chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.boiler { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.power { width: 96px; height: 96px; border-radius: 50%; border: 3px solid #E9EDEF; background: #fff; color: #8696A0; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all .2s; }
+.power:hover { border-color: #F08A24; color: #F08A24; }
+.power.on { background: linear-gradient(145deg, #FFA94D, #F08A24); border-color: #F08A24; color: #fff; box-shadow: 0 6px 20px rgba(240, 138, 36, .4); }
+.boiler-state { font-size: 14px; color: var(--soft); }
+.ac { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.round { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line2); background: #fff; font-size: 24px; color: var(--accent-dark); cursor: pointer; }
+.round:hover:not(:disabled) { background: var(--panel); }
+.round:disabled { opacity: .35; cursor: default; }
+.ac-temp { text-align: center; display: flex; flex-direction: column; }
+.ac-temp b { font-size: 44px; line-height: 1.05; font-weight: 700; color: #3BA6E8; }
+.shut { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 14px; align-items: center; }
+.win { height: 110px; border: 5px solid #DFE5E7; border-radius: 6px; background: linear-gradient(#CDE9FA, #EAF6FD); position: relative; overflow: hidden; }
+.slats { position: absolute; top: 0; left: 0; right: 0; background: repeating-linear-gradient(#B9AEDB 0 7px, #9C8FCB 7px 9px); transition: height .4s; }
+.shut-ctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.shut-ctl label { width: 100%; }
+.sh input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+ol.steps { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--soft); line-height: 1.6; }
+@media (max-width: 760px) {
+  .sh-grid { grid-template-columns: 1fr; }
+  .sh-filter { overflow-x: auto; flex-wrap: nowrap; max-width: 100%; }
+  .sh-filter button { white-space: nowrap; }
+}
