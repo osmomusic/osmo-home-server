@@ -329,7 +329,8 @@ route('POST', '/agent/power', 'agent', async (req, res, p, body) => {
 
 // ---------- קבצים סטטיים ----------
 function serveStatic(req, res, pathname) {
-  let rel = pathname === '/' ? '/index.html' : pathname;
+  const isPage = /^\/(dashboard|adguard|remote|ports|computers|cabinet|settings)\/?$/.test(pathname);
+  let rel = pathname === '/' || isPage ? '/index.html' : pathname;
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'Forbidden');
   fs.readFile(file, (err, data) => {

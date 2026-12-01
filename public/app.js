@@ -118,6 +118,7 @@ function every(ms, fn) {
 
 // ---------- כניסה ----------
 async function boot() {
+  computeBase();
   try {
     S.session = await api('GET', '/api/session');
   } catch (e) {
@@ -166,6 +167,55 @@ const PAGES = [
   ['settings', 'הגדרות']
 ];
 
+// ---------- כתובות: לכל עמוד קישור משלו ----------
+const ROUTING = window.OSMO_ROUTING || (location.protocol === 'file:' ? 'hash' : 'path');
+let BASE = '/';
+function pageIds() { return PAGES.map((p) => p[0]); }
+function computeBase() {
+  let p = location.pathname.replace(/index\.html$/, '');
+  const segs = p.replace(/\/+$/, '').split('/');
+  if (pageIds().includes(segs[segs.length - 1])) segs.pop();
+  BASE = (segs.join('/') + '/').replace(/\/{2,}/g, '/');
+}
+function pageFromLocation() {
+  const h = location.hash.replace(/^#\/?/, '').split('?')[0];
+  if (h && pageIds().includes(h)) return h;
+  if (ROUTING === 'path') {
+    const seg = location.pathname.replace(/index\.html$/, '').replace(/\/+$/, '').split('/').pop();
+    if (pageIds().includes(seg)) return seg;
+  }
+  return 'dashboard';
+}
+function pageUrl(id) {
+  if (ROUTING === 'hash') return id === 'dashboard' ? '#' : '#' + id;
+  return BASE + (id === 'dashboard' ? '' : id);
+}
+function setUrl(id, replace) {
+  if (ROUTING === 'hash') {
+    const h = id === 'dashboard' ? '' : '#' + id;
+    if (location.hash !== h) history[replace ? 'replaceState' : 'pushState'](null, '', h || location.pathname);
+  } else if (location.pathname !== pageUrl(id) || location.hash) {
+    history[replace ? 'replaceState' : 'pushState'](null, '', pageUrl(id));
+  }
+}
+function navigate(id) {
+  setUrl(id);
+  route();
+}
+window.addEventListener('popstate', () => { if (S.session && S.session.loggedIn !== false) route(); });
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest && e.target.closest('a');
+  if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+  const href = a.getAttribute('href') || '';
+  let id = a.dataset.nav || a.dataset.tab || '';
+  if (!id && href.startsWith('#/')) id = href.slice(2);
+  if (!id && /^#[a-z]+$/.test(href)) id = href.slice(1);
+  if (!id || !pageIds().includes(id)) return;
+  e.preventDefault();
+  navigate(id);
+});
+
 const TABS = [
   ['dashboard', 'בית', '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'],
   ['cabinet', 'ארון', '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 7h8M8 12h8M8 17h8"/>'],
@@ -179,16 +229,16 @@ function shell() {
     '<header class="topbar"><div class="logo" style="padding:0"><i>O</i>Osmo <span>Home</span></div><span class="tb-name">' + esc(S.session.name) + '</span></header>' +
     '<nav class="side" aria-label="תפריט">' +
     '<div class="logo"><i>O</i>Osmo <span>Home</span></div><div class="nav">' +
-    PAGES.map(([id, label]) => '<a href="#/' + id + '" data-nav="' + id + '">' + label + '</a>').join('') +
+    PAGES.map(([id, label]) => '<a href="' + pageUrl(id) + '" data-nav="' + id + '">' + label + '</a>').join('') +
     '</div><div class="spacer"></div><a class="ext cloud-link" href="#" target="_blank" rel="noopener" hidden>פתח את הענן ↗</a>' +
     '<button class="btn sm" data-act="logout" style="margin:8px 10px 0">התנתק</button>' +
     '<div class="foot">Osmo Softwares · גרסה ' + esc(S.session.version) + '</div></nav>' +
     '<main class="main" id="main"></main>' +
     '<nav class="tabbar" aria-label="תפריט ראשי">' +
-    TABS.map(([id, label, icon]) => '<a href="#/' + id + '" data-tab="' + id + '"><span class="ti">' + tabIcon(icon) + '</span>' + label + '</a>').join('') +
+    TABS.map(([id, label, icon]) => '<a href="' + pageUrl(id) + '" data-tab="' + id + '"><span class="ti">' + tabIcon(icon) + '</span>' + label + '</a>').join('') +
     '<button data-act="more" data-tab="more"><span class="ti">' + tabIcon('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>') + '</span>עוד</button></nav>' +
     '<div class="sheet-bg" id="sheet" hidden><div class="sheet" role="dialog" aria-modal="true" aria-label="עוד"><div class="sheet-handle"></div>' +
-    PAGES.filter(([id]) => !TABS.find((t) => t[0] === id)).map(([id, label]) => '<a href="#/' + id + '" data-nav="' + id + '" class="sheet-item">' + label + '</a>').join('') +
+    PAGES.filter(([id]) => !TABS.find((t) => t[0] === id)).map(([id, label]) => '<a href="' + pageUrl(id) + '" data-nav="' + id + '" class="sheet-item">' + label + '</a>').join('') +
     '<a class="sheet-item cloud-link" href="#" target="_blank" rel="noopener" hidden>פתח את הענן ↗</a>' +
     '<button class="sheet-item danger" data-act="logout">התנתק</button>' +
     '<div class="small" style="text-align:center;padding:10px">Osmo Softwares · גרסה ' + esc(S.session.version) + '</div></div></div>' +
@@ -199,8 +249,10 @@ function shell() {
 }
 
 function route() {
-  const id = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?')[0];
-  const page = PAGES.find((p) => p[0] === id) ? id : 'dashboard';
+  const page = pageFromLocation();
+  if (ROUTING === 'path' && location.hash) setUrl(page, true);
+  const label = (PAGES.find((p) => p[0] === page) || [])[1] || '';
+  document.title = (page === 'dashboard' ? '' : label + ' · ') + 'Osmo Home Server';
   clearTimers();
   S.token++;
   S.page = page;
@@ -1046,7 +1098,8 @@ const forms = {
   async setup(f, d) {
     if (d.password !== d.password2) throw new Error('הסיסמאות לא זהות');
     await api('POST', '/api/setup', { password: d.password, name: d.name });
-    location.hash = '#/settings';
+    computeBase();
+    setUrl('settings', true);
     boot();
   },
   async login(f, d) {

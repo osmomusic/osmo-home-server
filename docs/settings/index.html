@@ -1,0 +1,2108 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Osmo Home Server – פיילוט</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap">
+<style>
+:root {
+  --bg: #0E1218; --side: #0A0D12; --card: #131A23; --card2: #0E1218; --line: #1F2834; --line2: #2A3442;
+  --text: #E8EDF3; --muted: #8D9AA9; --soft: #B4C0CE;
+  --accent: #3DDC84; --ok-bg: #16352A; --ok: #7FE0A8;
+  --blue: #7CC4FF; --orange: #FFB168; --purple: #B79CFF;
+  --red: #FF9AA8; --red-bg: #1E1216; --red-line: #4A2630;
+  --warn-bg: #2A1F12; --warn-line: #5A3F1C; --warn: #FFD7A8;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: Heebo, "Segoe UI", Arial, sans-serif; font-size: 15px; }
+a { color: #9FB3C8; }
+a:hover { color: #fff; }
+button, input, select { font-family: inherit; font-size: 14px; }
+h1 { margin: 0; font-size: 28px; font-weight: 800; }
+h2 { margin: 0 0 12px; font-size: 16px; font-weight: 700; }
+.boot { padding: 60px; text-align: center; color: var(--muted); }
+
+/* מבנה */
+.layout { display: flex; min-height: 100vh; }
+.side { width: 224px; flex: none; background: var(--side); border-left: 1px solid #1C232D; padding: 24px 14px; display: flex; flex-direction: column; gap: 4px; }
+.logo { direction: ltr; justify-content: flex-end; font-size: 18px; font-weight: 800; padding: 0 10px 20px; display: flex; align-items: center; gap: 10px; }
+.logo i { width: 24px; height: 24px; border-radius: 7px; background: var(--accent); color: #0A0D12; font-style: normal; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; }
+.logo span { color: var(--accent); }
+.nav { display: flex; flex-direction: column; gap: 4px; }
+.nav a { display: block; padding: 11px 12px; border-radius: 8px; text-decoration: none; font-size: 15px; }
+.nav a.active { background: #18202B; color: #fff; font-weight: 500; }
+.side .spacer { flex: 1; }
+.side .foot { font-size: 11px; color: #6E7B8A; padding: 12px 10px 0; }
+.side .ext { font-size: 13px; padding: 8px 12px; }
+.main { flex: 1; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.sub { margin-top: 6px; font-size: 14px; color: var(--muted); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+
+/* כרטיסים */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card-title { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; }
+.small { font-size: 12px; color: var(--muted); }
+.lines { font-size: 13px; color: var(--soft); line-height: 1.7; }
+.err { font-size: 13px; color: var(--red); line-height: 1.6; word-break: break-word; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; }
+.stat b { display: block; font-size: 26px; font-weight: 800; line-height: 1.2; }
+.stat span { font-size: 12px; color: var(--muted); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tile { background: var(--card2); border-radius: 8px; padding: 10px 14px; }
+.tile .small { display: block; }
+.tile b { font-size: 20px; font-weight: 800; }
+.bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; border-radius: 4px; background: var(--blue); }
+.badge { font-size: 12px; padding: 3px 10px; border-radius: 20px; white-space: nowrap; }
+.badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.off { background: #22272E; color: var(--muted); }
+.badge.bad { background: var(--red-bg); color: var(--red); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.pill { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.dot.off { background: #56606C; }
+.dot.bad { background: #FF6B7D; }
+
+/* כפתורים וטפסים */
+.btn { height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--line2); background: #121820; color: var(--text); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.btn:hover { border-color: #3A4656; color: #fff; }
+.btn.primary { background: var(--accent); color: #0A0D12; border: none; font-weight: 700; }
+.btn.danger { background: var(--red-bg); border-color: var(--red-line); color: var(--red); }
+.btn.sm { height: 34px; padding: 0 12px; font-size: 13px; border-radius: 6px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+label.f { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+input.i, select.i { height: 42px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card2); color: var(--text); min-width: 0; }
+input.i:focus, select.i:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+input.ltr { direction: ltr; text-align: left; }
+.form { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.form-col { display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--soft); }
+
+/* טבלאות */
+.table-wrap { overflow-x: auto; }
+table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.list th { text-align: right; font-size: 12px; font-weight: 400; color: var(--muted); padding: 8px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.list td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.list tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: left; direction: ltr; white-space: nowrap; }
+.mono { font-family: Consolas, "Courier New", monospace; direction: ltr; }
+.listrows > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.listrows > div:last-child { border-bottom: none; }
+.empty { color: var(--muted); font-size: 14px; padding: 8px 0; }
+
+/* הודעות */
+.banner { display: flex; gap: 14px; align-items: flex-start; padding: 14px 18px; border-radius: 10px; font-size: 14px; line-height: 1.6; }
+.banner.warn { background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn); }
+.banner.info { background: #12202E; border: 1px solid #1E3A52; color: #BFE1FF; }
+#toasts { position: fixed; bottom: 20px; left: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 50; }
+.toast { background: #18202B; border: 1px solid var(--line2); color: var(--text); padding: 12px 16px; border-radius: 10px; max-width: 380px; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.toast.bad { border-color: var(--red-line); color: var(--red); }
+
+/* חלון קופץ */
+.modal-bg { position: fixed; inset: 0; background: rgba(5,7,10,.7); display: flex; align-items: center; justify-content: center; z-index: 40; padding: 20px; }
+.modal { background: var(--card); border: 1px solid var(--line2); border-radius: 14px; padding: 24px; width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 14px; }
+.modal h3 { margin: 0; font-size: 18px; }
+.modal p { margin: 0; color: var(--soft); line-height: 1.6; font-size: 14px; }
+
+/* כניסה */
+.auth { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.auth .card { width: 100%; max-width: 400px; padding: 32px; gap: 16px; }
+
+/* מחשבים */
+.pcs { display: flex; gap: 18px; align-items: flex-start; }
+.pc-list { width: 250px; flex: none; display: flex; flex-direction: column; gap: 10px; }
+.pc { text-align: right; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--line); background: #121820; color: var(--text); cursor: pointer; }
+.pc.sel { background: #18202B; border-color: var(--accent); }
+.pc .n { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+.pc-detail { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.proc-scroll { max-height: 520px; overflow: auto; }
+
+@media (max-width: 1100px) {
+  .grid3 { grid-template-columns: 1fr; }
+  .grid2 { grid-template-columns: 1fr; }
+  .pcs { flex-direction: column; }
+  .pc-list { width: 100%; }
+}
+@media (max-width: 760px) {
+  .layout { flex-direction: column; }
+  .side { width: 100%; border-left: none; border-bottom: 1px solid #1C232D; padding: 12px; flex-direction: row; flex-wrap: wrap; }
+  .logo { padding: 6px 10px; width: 100%; }
+  .nav { flex-direction: row; flex-wrap: wrap; gap: 4px; width: 100%; }
+  .nav a { padding: 8px 10px; font-size: 14px; }
+  .side .spacer, .side .foot { display: none; }
+  .main { padding: 18px 14px; }
+}
+
+/* =====================================================================
+   Osmo Chat theme – light, modern messenger-style look
+   ===================================================================== */
+:root {
+  --bg: #EFEAE2; --side: #FFFFFF; --panel: #F0F2F5;
+  --card: #FFFFFF; --card2: #F7F8FA; --line: #E9EDEF; --line2: #D1D7DB;
+  --text: #111B21; --muted: #667781; --soft: #3B4A54;
+  --accent: #00A884; --accent-dark: #008069; --accent-soft: #D9FDD3;
+  --ok: #008069; --ok-bg: #D9FDD3;
+  --blue: #00A884; --tick: #53BDEB;
+  --red: #C0392B; --red-bg: #FDECEA; --red-line: #F5C2BD;
+  --warn: #8A5A00; --warn-bg: #FFF4D6; --warn-line: #F2DC9B;
+  --shadow: 0 1px 0.5px rgba(11, 20, 26, .13);
+  --shadow-lg: 0 2px 12px rgba(11, 20, 26, .10);
+}
+html, body { font-family: "Segoe UI", Heebo, "Helvetica Neue", Arial, sans-serif; color: var(--text); }
+body {
+  background-color: var(--bg);
+  background-image: radial-gradient(rgba(11, 20, 26, .045) 1.2px, transparent 1.3px);
+  background-size: 22px 22px;
+}
+a { color: var(--accent-dark); text-decoration: none; font-weight: 500; }
+a:hover { color: var(--accent); text-decoration: underline; }
+h1 { font-size: 26px; font-weight: 700; color: var(--text); }
+h2 { color: var(--text); }
+.sub, .lines { color: var(--muted); }
+.small { color: var(--muted); }
+
+/* sidebar = chat list */
+.side { background: var(--side); border-left: 1px solid var(--line); padding: 18px 10px; }
+.logo { color: var(--text); padding: 4px 12px 18px; }
+.logo i { background: var(--accent); color: #fff; border-radius: 50%; width: 32px; height: 32px; font-size: 15px; }
+.logo span { color: var(--accent); }
+.nav a { color: var(--text); border-radius: 10px; padding: 12px 14px; font-size: 15px; display: flex; align-items: center; gap: 12px; transition: background .15s; }
+.nav a::before { content: ''; width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--panel) center / 18px no-repeat; }
+.nav a[data-nav=dashboard]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354656F' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3' y='3' width='7' height='9' rx='1.5'/%3E%3Crect x='14' y='3' width='7' height='5' rx='1.5'/%3E%3Crect x='14' y='12' width='7' height='9' rx='1.5'/%3E%3Crect x='3' y='16' width='7' height='5' rx='1.5'/%3E%3C/svg%3E"); }
+.nav a[data-nav=adguard]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354656F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z'/%3E%3C/svg%3E"); }
+.nav a[data-nav=remote]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354656F' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E"); }
+.nav a[data-nav=ports]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354656F' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3' y='13' width='18' height='7' rx='2'/%3E%3Cpath d='M7 16.5h.01M11 16.5h.01M12 13V8M8 6a6 6 0 0 1 8 0'/%3E%3C/svg%3E"); }
+.nav a[data-nav=computers]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354656F' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3' y='4' width='18' height='12' rx='2'/%3E%3Cpath d='M8 20h8M12 16v4'/%3E%3C/svg%3E"); }
+.nav a[data-nav=cabinet]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354656F' stroke-width='2' stroke-linecap='round'%3E%3Crect x='4' y='2' width='16' height='20' rx='2'/%3E%3Cpath d='M8 7h8M8 12h8M8 17h8'/%3E%3C/svg%3E"); }
+.nav a[data-nav=settings]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354656F' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1'/%3E%3C/svg%3E"); }
+.nav a[data-nav=install]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354656F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12M7 10l5 5 5-5M5 21h14'/%3E%3C/svg%3E"); }
+.nav a:hover { background: #F5F6F6; color: var(--text); text-decoration: none; }
+.nav a.active { background: var(--panel); color: var(--text); font-weight: 600; }
+.nav a.active::before { background-color: var(--accent-soft); }
+.side .foot { color: var(--muted); }
+.side .ext { color: var(--accent-dark); }
+
+/* white panels like messages */
+.card, .pc, .auth .card { background: var(--card); border: none; border-radius: 12px; box-shadow: var(--shadow-lg); }
+.card-title { font-size: 16px; }
+.tile { background: var(--panel); border-radius: 10px; }
+.stat b, .tile b { color: var(--text); font-variant-numeric: tabular-nums; }
+.bar { height: 6px; background: #E9EDEF; }
+.bar > i { background: var(--accent); }
+.mono { font-family: Consolas, "Courier New", monospace; color: var(--soft); }
+
+/* status pills */
+.badge { font-weight: 600; font-size: 12px; padding: 3px 10px; }
+.badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.off { background: var(--panel); color: var(--muted); }
+.badge.bad { background: var(--red-bg); color: var(--red); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.dot { background: #25D366; }
+.dot.off { background: #C4CCD1; }
+.dot.bad { background: #E74C3C; }
+
+/* round buttons */
+.btn { border-radius: 24px; background: #fff; border: 1px solid var(--line2); color: var(--accent-dark); font-weight: 600; box-shadow: none; transition: background .15s, box-shadow .15s; }
+.btn:hover { background: #F5F6F6; border-color: var(--line2); color: var(--accent-dark); text-decoration: none; }
+.btn.primary { background: var(--accent); color: #fff; border: none; box-shadow: 0 1px 3px rgba(11, 20, 26, .2); }
+.btn.primary:hover { background: var(--accent-dark); color: #fff; }
+.btn.danger { background: #fff; border-color: var(--red-line); color: var(--red); }
+.btn.danger:hover { background: var(--red-bg); color: var(--red); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* inputs = search pills */
+input.i, select.i { background: var(--panel); border: 1px solid transparent; border-radius: 10px; color: var(--text); }
+input.i:focus, select.i:focus { outline: none; background: #fff; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+#proc-filter { border-radius: 20px; }
+label.f { color: var(--muted); }
+.check { color: var(--soft); }
+
+/* tables / lists */
+table.list th { color: var(--muted); border-bottom-color: var(--line); }
+table.list td { border-bottom-color: var(--line); }
+table.list tbody tr:hover { background: #F5F6F6; }
+.listrows > div { border-bottom-color: var(--line); }
+
+/* system notices (like the yellow encryption note) */
+.banner { border-radius: 10px; box-shadow: var(--shadow); }
+.banner.info { background: #FFF6D8; border: none; color: #54656F; }
+.banner.warn { background: #FFEFD5; border: none; color: #7A4A00; }
+.banner svg { stroke: #8696A0 !important; }
+
+/* computers = chat list rows */
+.pc { border-radius: 10px; box-shadow: none; border: none; padding: 12px 14px; display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-items: center; background: #fff; }
+.pc::before { content: ''; width: 44px; height: 44px; flex: none; border-radius: 50%; background: #DFE5E7 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'%3E%3Crect x='3' y='4' width='18' height='12' rx='2'/%3E%3Cpath d='M8 20h8M12 16v4'/%3E%3C/svg%3E") center / 22px no-repeat; }
+.pc::before { grid-row: 1 / span 2; }
+.pc > div { grid-column: 2; min-width: 0; margin-top: 0 !important; }
+.pc:hover { background: #F5F6F6; }
+.pc.sel { background: var(--panel); border: none; box-shadow: none; }
+.pc.sel::before { background-color: var(--accent); }
+.pc-list { background: #fff; border-radius: 12px; padding: 6px; box-shadow: var(--shadow-lg); gap: 2px; }
+
+/* activity feed = chat bubbles */
+#d-ev .listrows { display: flex; flex-direction: column; gap: 6px; background: #EFEAE2 radial-gradient(rgba(11,20,26,.05) 1.2px, transparent 1.3px) 0 0 / 18px 18px; border-radius: 10px; padding: 12px; }
+#d-ev .listrows > div { align-self: flex-end; max-width: 88%; background: var(--accent-soft); border: none; border-radius: 8px; border-top-left-radius: 0; padding: 6px 10px 6px 9px; box-shadow: var(--shadow); flex-direction: column; gap: 2px; font-size: 14px; }
+#d-ev .listrows > div > span:last-child { align-self: flex-start; font-size: 11px; color: #667781; }
+#d-ev .listrows > div > span:last-child::after { content: ' ✓✓'; color: var(--tick); letter-spacing: -3px; margin-inline-start: 4px; }
+#d-ev .listrows > .empty { align-self: center; background: #fff; }
+
+/* devices = chat list */
+#d-dev .listrows > div { padding: 12px 0; align-items: center; }
+#d-dev .listrows > div > span:first-child::before { content: ''; display: inline-block; width: 36px; height: 36px; border-radius: 50%; background: #DFE5E7; vertical-align: middle; margin-inline-end: 10px; }
+
+/* toast = snackbar, modal = clean dialog */
+.toast { background: #3B4A54; color: #fff; border: none; border-radius: 8px; box-shadow: var(--shadow-lg); }
+.toast.bad { background: #8E2A1F; color: #fff; }
+.modal-bg { background: rgba(255, 255, 255, .7); }
+.modal { background: #fff; border: none; border-radius: 16px; box-shadow: 0 17px 50px rgba(11, 20, 26, .19), 0 12px 15px rgba(11, 20, 26, .24); }
+.modal p { color: var(--muted); }
+
+@media (max-width: 760px) {
+  .side { border-bottom: 1px solid var(--line); }
+  .nav a { padding: 8px 10px; }
+  .nav a::before { width: 28px; height: 28px; background-size: 15px; }
+}
+
+/* ---------- ארון התקשורת ---------- */
+.av { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; flex: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 20px; background: var(--panel); color: var(--text); font-size: 13px; font-weight: 500; }
+.chip:hover { background: #E9EDEF; text-decoration: none; color: var(--text); }
+.chip b { color: var(--accent-dark); }
+.cab-layout { display: flex; gap: 18px; align-items: flex-start; }
+.rack-card { width: 380px; flex: none; }
+.cab-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.rack { background: #2B3238; border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; position: relative;
+  border-inline: 12px solid #1D2226; box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); min-height: 120px; }
+.rack::before, .rack::after { content: ''; position: absolute; top: 8px; bottom: 8px; width: 4px; background: repeating-linear-gradient(#5B656D 0 4px, transparent 4px 14px); }
+.rack::before { right: -9px; } .rack::after { left: -9px; }
+.ru { background: linear-gradient(#434D55, #3A434A); color: #fff; border-radius: 6px; padding: 9px 10px; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; align-items: center; box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 2px 4px rgba(0,0,0,.25); }
+.ru-name { font-weight: 700; font-size: 14px; }
+.ru-sub { font-size: 12px; color: #C9D1D6; }
+.ru-sub.mono { color: #9FE3C8; font-family: Consolas, monospace; }
+.ru-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.ru-btns { display: flex; gap: 2px; }
+.ru-btn { width: 26px; height: 26px; border-radius: 6px; border: none; background: rgba(255,255,255,.08); color: #DDE3E7; font-size: 11px; cursor: pointer; }
+.ru-btn:hover { background: rgba(255,255,255,.18); }
+.ru-btn:disabled { opacity: .3; cursor: default; }
+.led { width: 9px; height: 9px; border-radius: 50%; background: #6B757C; }
+.led.on { background: #25D366; box-shadow: 0 0 6px #25D366; }
+.led.off { background: #E36B5A; }
+.rack-empty { color: #C9D1D6; text-align: center; padding: 26px 8px; font-size: 14px; line-height: 1.7; }
+.cat-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.cat { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px; border-radius: 12px; border: 1px solid transparent; background: var(--panel); cursor: pointer; color: var(--text); font-family: inherit; }
+.cat b { font-size: 20px; }
+.cat span:last-child { font-size: 12px; color: var(--muted); text-align: center; }
+.cat:hover { background: #E9EDEF; }
+.cat.sel { background: var(--accent-soft); border-color: var(--accent); }
+.cat.zero { opacity: .5; }
+.dev-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.dev-row:last-child { border-bottom: none; }
+.dev-name { font-weight: 600; font-size: 15px; }
+.dev-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: left; }
+.seen { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.seen span { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: var(--panel); color: var(--muted); }
+
+/* ---------- גישה מרחוק לתוכנה ---------- */
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.choice { display: flex; gap: 10px; align-items: flex-start; text-align: right; padding: 14px; border-radius: 12px; border: 1px solid var(--line2); background: #fff; cursor: pointer; font-family: inherit; color: var(--text); font-size: 14px; }
+.choice:hover { border-color: var(--accent); }
+.choice.sel { border-color: var(--accent); background: var(--accent-soft); }
+.choice:disabled { opacity: .5; cursor: not-allowed; }
+.choice .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line2); flex: none; margin-top: 2px; }
+.choice.sel .radio { border-color: var(--accent); box-shadow: inset 0 0 0 4px #fff; background: var(--accent); }
+.url-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 10px; background: var(--panel); }
+
+@media (max-width: 1100px) {
+  .cab-layout { flex-direction: column; }
+  .rack-card { width: 100%; }
+  .choices { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .dev-row { grid-template-columns: 40px minmax(0, 1fr); }
+  .dev-side { grid-column: 2; align-items: flex-start; flex-direction: row; flex-wrap: wrap; gap: 8px; }
+}
+
+/* ---------- מובייל: סרגל עליון, תפריט תחתון ו"עוד" ---------- */
+.topbar, .tabbar { display: none; }
+.sheet-bg[hidden] { display: none !important; }
+.sheet-bg { position: fixed; inset: 0; z-index: 45; background: rgba(11, 20, 26, .35); display: flex; align-items: flex-end; }
+.sheet { width: 100%; background: #fff; border-radius: 18px 18px 0 0; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(11, 20, 26, .18); }
+.sheet-handle { width: 40px; height: 4px; border-radius: 2px; background: #D1D7DB; margin: 4px auto 10px; }
+.sheet-item { display: flex; align-items: center; width: 100%; min-height: 52px; padding: 0 14px; border-radius: 12px; border: none; background: none; font: inherit; font-size: 16px; color: var(--text); text-align: right; cursor: pointer; }
+.sheet-item:hover, .sheet-item.active { background: var(--panel); text-decoration: none; color: var(--text); }
+.sheet-item.active { font-weight: 700; }
+.sheet-item.danger { color: var(--red); }
+
+@media (max-width: 760px) {
+  html, body { font-size: 15px; }
+  body { background-attachment: scroll; }
+  .layout { display: block; min-height: 100vh; }
+  .side { display: none !important; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 30;
+    background: rgba(255, 255, 255, .96); backdrop-filter: blur(8px); padding: 10px 16px; padding-top: calc(10px + env(safe-area-inset-top)); box-shadow: 0 1px 0 var(--line); }
+  .topbar .logo { font-size: 17px; }
+  .topbar .logo i { width: 28px; height: 28px; font-size: 13px; }
+  .tb-name { font-size: 13px; color: var(--muted); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+    background: rgba(255, 255, 255, .97); backdrop-filter: blur(8px); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+  .tabbar a, .tabbar button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 2px 0; border: none; background: none; font: inherit; font-size: 11.5px; font-weight: 600; color: var(--muted); cursor: pointer; text-decoration: none; min-height: 50px; }
+  .tabbar .ti { display: flex; align-items: center; justify-content: center; width: 56px; height: 30px; border-radius: 16px; transition: background .15s; }
+  .tabbar .active { color: var(--text); }
+  .tabbar .active .ti { background: var(--accent-soft); color: var(--accent-dark); }
+  .main { padding: 16px 12px calc(92px + env(safe-area-inset-bottom)); gap: 14px; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 15px; }
+  .head { flex-direction: column; align-items: stretch; gap: 10px; }
+  .head > .row, .head > .btn, .head > a.btn { width: 100%; }
+  .head > .row > .btn, .head > .row > a.btn { flex: 1 1 0; }
+  .card { padding: 16px; gap: 10px; border-radius: 14px; }
+  .card-top { flex-wrap: wrap; }
+  .stats { gap: 18px; }
+  .stat b { font-size: 24px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tile b { font-size: 16px; }
+  .grid3, .grid2 { gap: 14px; }
+  .btn { min-height: 44px; }
+  .btn.sm { min-height: 36px; }
+  .row { gap: 8px; }
+  /* טפסים: שדות ברוחב מלא */
+  .form { gap: 10px; }
+  .form label.f { flex: 1 1 140px; }
+  .form input.i, .form select.i, #dev-filter, #proc-filter { width: 100% !important; }
+  .form .btn { width: 100%; }
+  input.i, select.i { font-size: 16px; height: 46px; }
+  /* טבלאות */
+  .table-wrap { margin: 0 -16px; padding: 0 16px; }
+  table.list { font-size: 13px; }
+  .proc-scroll { max-height: none; }
+  .proc-scroll th:nth-child(2), .proc-scroll td:nth-child(2) { display: none; }
+  .proc-scroll .btn.sm { padding: 0 10px; }
+  /* מחשבים: רשימה נגללת לרוחב */
+  .pcs { flex-direction: column; gap: 14px; }
+  .pc-list { width: 100%; flex-direction: row; overflow-x: auto; scroll-snap-type: x mandatory; padding: 6px; }
+  .pc { min-width: 210px; scroll-snap-align: start; }
+  .pc-detail { width: 100%; }
+  /* ארון התקשורת */
+  .cab-layout { flex-direction: column; gap: 14px; }
+  .rack-card { width: 100%; }
+  .cat-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .cat { padding: 10px 4px; }
+  .cat b { font-size: 17px; }
+  .dev-row { grid-template-columns: 40px minmax(0, 1fr); gap: 10px; }
+  .dev-row .av { width: 40px !important; height: 40px !important; }
+  .dev-side { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; text-align: right; }
+  #cab-router .dev-row { grid-template-columns: 48px minmax(0, 1fr); }
+  .chips { gap: 6px; }
+  .chip { font-size: 12px; }
+  /* גישה מרחוק */
+  .choices { grid-template-columns: 1fr; }
+  .url-box a { word-break: break-all; }
+  /* חלונות קופצים כגיליון תחתון */
+  .modal-bg { align-items: flex-end; padding: 0; }
+  .modal { max-width: none; border-radius: 18px 18px 0 0; max-height: 92vh; overflow-y: auto; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .modal .row { flex-direction: column-reverse; align-items: stretch; }
+  #toasts { left: 12px; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .toast { max-width: none; }
+  .banner { padding: 12px 14px; font-size: 13.5px; }
+  .auth .card { padding: 24px 18px; }
+}
+@media (max-width: 760px) {
+  .topbar .logo { width: auto; flex: none; }
+  .tb-name { max-width: none; flex: 0 1 auto; direction: ltr; }
+}
+
+/* ---------- מפת הבית והרשת ---------- */
+.seg { display: inline-flex; background: var(--panel); border-radius: 20px; padding: 3px; }
+.seg button { border: none; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); padding: 7px 14px; border-radius: 16px; cursor: pointer; min-height: 34px; }
+.seg button.on { background: #fff; color: var(--accent-dark); box-shadow: var(--shadow); }
+.map-hint { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.netmap { width: 100%; max-width: 640px; height: auto; aspect-ratio: 1; display: block; margin: 0 auto; touch-action: manipulation; }
+.netmap .ln { stroke-width: 2; opacity: .45; transition: opacity .2s; }
+.netmap .ln.dim, .netmap .nd.dim { opacity: .12; }
+.netmap .nd { cursor: pointer; outline: none; transition: opacity .2s; }
+.netmap .nd circle:not(.hit) { transition: transform .15s; }
+.netmap .nd:hover circle:not(.hit), .netmap .nd:focus-visible circle:not(.hit) { transform: scale(1.1); }
+.netmap .nd.sel circle:not(.hit):first-of-type, .netmap .dev.sel circle:nth-of-type(2) { stroke: #111B21; stroke-width: 4; }
+.netmap .router.sel circle { stroke: #111B21; stroke-width: 5; }
+.netmap text { font-family: "Segoe UI", Heebo, Arial, sans-serif; text-anchor: middle; pointer-events: none; }
+.netmap .t-in { fill: #fff; font-size: 14px; font-weight: 700; }
+.netmap .t-cat { fill: #3B4A54; font-size: 15px; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 5px; }
+.netmap .t-badge { fill: #fff; font-size: 13px; font-weight: 700; }
+.netmap .t-dev { fill: #111B21; font-size: 13px; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+.map-detail { background: var(--panel); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.map-detail[hidden] { display: none; }
+.map-detail .tiles .tile { background: #fff; }
+.room-x { width: 30px; height: 30px; border-radius: 50%; border: none; background: rgba(11,20,26,.06); color: var(--muted); cursor: pointer; font-size: 12px; flex: none; }
+.room-x:hover { background: rgba(11,20,26,.12); color: var(--text); }
+
+.house { position: relative; padding-top: 34px; }
+.roof { position: absolute; top: 0; left: 6%; right: 6%; height: 36px; background: linear-gradient(to bottom right, transparent 49%, #54656F 50%, #54656F 53%, transparent 54%) left / 50% 100% no-repeat,
+  linear-gradient(to bottom left, transparent 49%, #54656F 50%, #54656F 53%, transparent 54%) right / 50% 100% no-repeat; }
+.rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0; border: 5px solid #54656F; border-radius: 4px; background: #FBFAF6; }
+.room { border: 1.5px solid #C9CFD3; margin: -0.75px; padding: 10px; min-height: 120px; display: flex; flex-direction: column; gap: 8px; background: transparent; }
+.room-name { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; color: #3B4A54; }
+.room-name .room-x { width: 26px; height: 26px; opacity: .5; }
+.room-devs { display: flex; flex-wrap: wrap; gap: 6px; }
+.room-dev { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 70px; padding: 6px 2px; border: none; background: none; border-radius: 10px; cursor: pointer; font: inherit; font-size: 11px; color: var(--text); }
+.room-dev span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-dev:hover { background: rgba(0,168,132,.08); }
+.room-dev.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.room.add { align-items: center; justify-content: center; border-style: dashed; color: var(--accent-dark); font: inherit; font-weight: 600; cursor: pointer; }
+.room.add:hover { background: rgba(0,168,132,.05); }
+.room.tray { margin-top: 14px; border: 1.5px dashed #C9CFD3; border-radius: 10px; background: #fff; }
+
+@media (max-width: 760px) {
+  .rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .room { min-height: 100px; padding: 8px; }
+  .room-dev { width: 64px; }
+  .netmap { max-width: none; }
+  .seg button { padding: 7px 12px; }
+}
+.mono, td.num { unicode-bidi: isolate; direction: ltr; }
+.map-detail { position: relative; }
+.map-detail [data-act=map-close] { position: absolute; top: 10px; left: 10px; }
+.map-detail .dev-row { padding-left: 36px !important; }
+
+/* ---------- התחברות למכשיר ---------- */
+.cx-list { display: flex; flex-direction: column; gap: 6px; }
+.cx { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff;
+  font: inherit; color: var(--text); text-align: right; cursor: pointer; text-decoration: none; min-height: 60px; }
+.cx:hover { background: #F5F6F6; border-color: var(--accent); text-decoration: none; color: var(--text); }
+.cx b { font-size: 15px; }
+.cx-go { font-size: 13px; font-weight: 700; color: var(--accent-dark); white-space: nowrap; }
+.cx-sub { min-height: 40px; padding: 6px 12px; margin-top: -4px; border-style: dashed; }
+.dev-side .row .btn.sm { min-height: 34px; }
+.demo-ribbon{background:#FFF6D8;color:#54656F;font-size:13px;padding:9px 16px;text-align:center;box-shadow:0 1px 0.5px rgba(11,20,26,.13)}
+.demo-ribbon b{color:#008069;font-weight:700}
+.demo-ribbon a{color:#008069;font-weight:600}
+@media(max-width:760px){.demo-ribbon{font-size:12px;padding:7px 10px}.hide-sm{display:none}}
+</style>
+</head>
+<body>
+<div class="demo-ribbon"><b>פיילוט Osmo Home Server</b><span class="hide-sm"> · "המחשב שלך" מציג נתונים אמיתיים · שאר הנתונים לדוגמה</span> · <a href="#/install"><span class="hide-sm">לנתונים המלאים של הרשת שלך – </span>מתקינים את השרת ←</a></div>
+<div id="app"><div class="boot">טוען…</div></div>
+<div id="toasts" aria-live="polite"></div>
+<script>window.OSMO_ROUTING = 'path';</script>
+<script>
+/* מצב הדגמה: מחליף את השרת בנתוני דוגמה שרצים בתוך הדף */
+(function () {
+  const now = Date.now();
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const GB = 1024 ** 3, MB = 1024 ** 2;
+  const M = {
+    loggedIn: true,
+    name: 'OSMO-PC',
+    protection: true,
+    agentToken: '5c40e6a080eaadf2ae14547f63eaadcdbe109547cd270839',
+    events: [
+      { t: now - 6 * 60e3, type: 'nc', text: 'הועלו 38 תמונות מה-iPhone' },
+      { t: now - 3 * 3600e3, type: 'nc', text: 'גיבוי לילי לדיסק D: הושלם' },
+      { t: now - 20 * 3600e3, type: 'adguard', text: 'נחסם אתר זדוני בטלוויזיה בסלון' },
+      { t: now - 26 * 3600e3, type: 'computers', text: 'עדכון Windows – כל השירותים עלו מחדש' }
+    ],
+    mappings: [
+      { externalPort: 25565, protocol: 'TCP', internalPort: 25565, internalClient: '192.168.1.20', enabled: true, description: 'Osmo: שרת Minecraft', ours: true, lease: 0 },
+      { externalPort: 41641, protocol: 'UDP', internalPort: 41641, internalClient: '192.168.1.50', enabled: true, description: 'Tailscale', ours: false, lease: 0 }
+    ],
+    computers: [
+      { id: 'local', name: 'המחשב שלך', url: '', mac: '', lanIp: '', local: true },
+      { id: 'server', name: 'OSMO-PC (השרת)', url: 'http://100.101.12.50:8420', mac: '', lanIp: '192.168.1.50', local: false },
+      { id: 'studio', name: 'מחשב סטודיו', url: 'http://100.101.12.20:8420', mac: 'AA-BB-CC-11-22-33', lanIp: '192.168.1.20', local: false },
+      { id: 'laptop', name: 'לפטופ הופעות', url: 'http://100.101.12.7:8420', mac: '', lanIp: '192.168.1.31', local: false },
+      { id: 'kids', name: 'מחשב הילדים', url: 'http://100.101.12.24:8420', mac: 'AA-BB-CC-44-55-66', lanIp: '192.168.1.24', local: false, offline: true }
+    ],
+    procs: {
+      server: [['com.docker.backend', 9, 4.2 * GB, 'Docker Desktop (Nextcloud)'], ['vmmem', 6, 3.1 * GB, ''], ['AdGuardHome', 1, 92 * MB, ''], ['tailscaled', 0.4, 46 * MB, ''], ['node', 1, 120 * MB, 'Osmo Home Server'], ['explorer', 0.2, 140 * MB, ''], ['MsMpEng', 1.5, 260 * MB, ''], ['svchost', 0.8, 60 * MB, '', true], ['csrss', 0.1, 6 * MB, '', true]],
+      studio: [['Ableton Live 12 Suite', 22, 6.1 * GB, 'Undertone 2 [Undertone 2]'], ['chrome', 5, 2.3 * GB, 'Beatport – Osmo Music'], ['Dropbox', 1, 310 * MB, ''], ['Splice', 0.8, 240 * MB, 'Splice'], ['WhatsApp', 0.6, 380 * MB, 'WhatsApp'], ['explorer', 0.2, 120 * MB, ''], ['node', 0.3, 60 * MB, 'Osmo Agent'], ['dwm', 1.2, 90 * MB, '', true], ['svchost', 0.5, 40 * MB, '', true]],
+      laptop: [['rekordbox', 4, 1.1 * GB, 'rekordbox'], ['WhatsApp', 1, 380 * MB, 'WhatsApp'], ['tailscaled', 0.2, 45 * MB, ''], ['node', 0.2, 40 * MB, 'Osmo Agent'], ['svchost', 0.4, 40 * MB, '', true]]
+    },
+    nextPid: 4100
+  };
+  for (const id of Object.keys(M.procs)) {
+    M.procs[id] = M.procs[id].map((p) => ({ pid: M.nextPid += 12 + Math.floor(Math.random() * 40), name: p[0], cpuBase: p[1], mem: p[2], title: p[3], protected: !!p[4] }));
+  }
+
+  // ---- זיהוי אמיתי של המחשב של מי שפתח את הדף (רק מה שדפדפן מורשה לדעת) ----
+  const D = {};
+  window.__osmoDevice = D;
+  const detectP = (async () => {
+    const ua = navigator.userAgent;
+    D.cores = navigator.hardwareConcurrency || null;
+    D.memGB = navigator.deviceMemory || null;
+    let os = 'לא ידוע';
+    if (/Windows/.test(ua)) os = 'Windows';
+    else if (/iPhone|iPad/.test(ua)) os = 'iOS';
+    else if (/Mac OS X/.test(ua)) os = 'macOS';
+    else if (/Android/.test(ua)) os = 'Android';
+    else if (/CrOS/.test(ua)) os = 'ChromeOS';
+    else if (/Linux/.test(ua)) os = 'Linux';
+    try {
+      if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+        const h = await navigator.userAgentData.getHighEntropyValues(['platformVersion', 'architecture', 'bitness', 'model']);
+        if (os === 'Windows') { const major = parseInt(h.platformVersion, 10); os = major >= 13 ? 'Windows 11' : major > 0 ? 'Windows 10' : 'Windows'; }
+        if (h.platform === 'macOS' && h.platformVersion) os = 'macOS ' + h.platformVersion.split('.').slice(0, 2).join('.');
+        D.arch = h.architecture ? (h.architecture === 'x86' ? 'x64' : h.architecture) + (h.bitness && h.architecture !== 'x86' ? '-' + h.bitness : '') : '';
+        D.model = h.model || '';
+      }
+    } catch (e) { /* not allowed */ }
+    if (os === 'Android') { const m = /Android ([\d.]+)/.exec(ua); if (m) os += ' ' + m[1]; }
+    if (os === 'iOS') { const m = /OS (\d+)_(\d+)/.exec(ua); if (m) os += ' ' + m[1] + '.' + m[2]; }
+    D.os = os;
+    let br = 'דפדפן';
+    let m;
+    if ((m = /Edg\/(\d+)/.exec(ua))) br = 'Edge ' + m[1];
+    else if ((m = /OPR\/(\d+)/.exec(ua))) br = 'Opera ' + m[1];
+    else if ((m = /Firefox\/(\d+)/.exec(ua))) br = 'Firefox ' + m[1];
+    else if ((m = /Chrome\/(\d+)/.exec(ua))) br = 'Chrome ' + m[1];
+    else if ((m = /Version\/(\d+).*Safari/.exec(ua))) br = 'Safari ' + m[1];
+    D.browser = br;
+    D.screen = '\u2066' + screen.width + '×' + screen.height + '\u2069' + (window.devicePixelRatio > 1 ? ' · סקייל ' + Math.round(window.devicePixelRatio * 100) + '%' : '');
+    try {
+      const gl = document.createElement('canvas').getContext('webgl');
+      const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      let gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
+      if (/^ANGLE \(/.test(gpu)) {
+        const inner = gpu.slice(7, -1);
+        const parts = [];
+        let depth = 0, cur = '';
+        for (const ch of inner) {
+          if (ch === '(') depth++;
+          if (ch === ')') depth--;
+          if (ch === ',' && depth === 0) { parts.push(cur.trim()); cur = ''; } else cur += ch;
+        }
+        parts.push(cur.trim());
+        gpu = parts[1] || parts[0] || gpu;
+      }
+      gpu = gpu.split(/ \(0x| Direct3D| OpenGL| Vulkan| \(/)[0];
+      if (gpu.length > 40) gpu = gpu.slice(0, 40) + '…';
+      D.gpu = String(gpu || '').replace(/\s+/g, ' ').trim();
+    } catch (e) { D.gpu = ''; }
+    try {
+      if (navigator.getBattery) {
+        const b = await navigator.getBattery();
+        D.battery = (b.level === 1 && b.charging && b.chargingTime === 0) ? 'מחובר לחשמל' : Math.round(b.level * 100) + '%' + (b.charging ? ' · בטעינה' : '');
+      }
+    } catch (e) { /* blocked */ }
+    const c = navigator.connection;
+    if (c) D.net = (c.type === 'wifi' ? 'Wi-Fi · ' : c.type === 'ethernet' ? 'כבל רשת · ' : '') + (c.downlink ? '\u2066' + (c.downlink >= 10 ? '10+' : c.downlink) + ' Mbps\u2069' : '') + (c.rtt != null ? ' · תגובה \u2066' + c.rtt + ' ms\u2069' : '');
+    D.online = navigator.onLine;
+    try { D.tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { D.tz = ''; }
+    D.lang = navigator.language;
+  })();
+
+
+  // ---- ארון התקשורת (נתוני דוגמה) ----
+  const CATS = { router: 'נתב', switch: "סוויץ' / נקודת גישה", camera: 'מצלמה', iot: 'בית חכם (IoT)', media: 'טלוויזיה / מדיה', printer: 'מדפסת', nas: 'אחסון (NAS)', computer: 'מחשב', phone: 'טלפון / טאבלט', unknown: 'לא מזוהה' };
+  const dev = (ip, mac, name, category, vendor, model, seenBy, extra) => Object.assign({ ip, mac, name, hostname: '', vendor, model, category, categoryLabel: CATS[category], gateway: false, self: false, randomMac: false, services: [], seenBy, labeled: false }, extra || {});
+  M.net = {
+    scannedAt: Date.now(), tookMs: 6120, gateway: '192.168.1.1',
+    router: { ip: '192.168.1.1', name: 'Be Router', vendor: 'Sagemcom', model: 'F@st 5670', ssdp: true },
+    subnets: ['192.168.1.0/24'], categories: CATS,
+    devices: [
+      dev('192.168.1.1', 'a4:3e:51:10:22:01', 'Be Router', 'router', 'Sagemcom', 'F@st 5670', ['ARP', 'UPnP'], { gateway: true }),
+      dev('192.168.1.2', '50:c7:bf:3a:11:02', 'Deco X20 – סלון', 'switch', 'TP-Link', 'Deco X20', ['ARP', 'UPnP']),
+      dev('192.168.1.3', '50:c7:bf:3a:11:07', 'Deco X20 – קומה 2', 'switch', 'TP-Link', 'Deco X20', ['ARP', 'UPnP']),
+      dev('192.168.1.10', '00:11:32:aa:bb:10', 'DS220+', 'nas', 'Synology', 'DiskStation DS220+', ['ARP', 'UPnP', 'mDNS']),
+      dev('192.168.1.20', 'd8:bb:c1:44:20:20', 'STUDIO', 'computer', 'Micro-Star', '', ['ARP', 'mDNS']),
+      dev('192.168.1.31', '3c:22:fb:77:31:31', 'GIG-LAPTOP', 'computer', '', '', ['ARP']),
+      dev('192.168.1.40', 'f4:7b:09:12:40:40', 'Samsung QE65 – סלון', 'media', 'Samsung Electronics', 'QE65Q80C', ['ARP', 'UPnP', 'mDNS']),
+      dev('192.168.1.41', 'd8:eb:46:21:41:41', 'Chromecast – חדר שינה', 'media', 'Google', 'Chromecast with Google TV', ['ARP', 'mDNS']),
+      dev('192.168.1.45', '5c:aa:fd:11:45:45', 'Sonos Beam', 'media', 'Sonos', 'Beam', ['ARP', 'UPnP', 'mDNS']),
+      dev('192.168.1.50', 'a8:a1:59:00:50:50', 'OSMO-PC', 'computer', 'ASRock', '', ['המחשב הזה'], { self: true }),
+      dev('192.168.1.60', 'bc:ad:28:aa:60:60', 'מצלמת כניסה', 'camera', 'Hikvision', 'DS-2CD2143G2-I', ['ARP', 'ONVIF']),
+      dev('192.168.1.61', 'bc:ad:28:aa:61:61', 'מצלמת חצר', 'camera', 'Hikvision', 'DS-2CD2343G2-I', ['ARP', 'ONVIF']),
+      dev('192.168.1.62', '64:f2:fb:13:62:62', 'פעמון דלת', 'camera', 'EZVIZ', 'DB2C', ['ARP', 'ONVIF']),
+      dev('192.168.1.65', 'bc:ad:28:aa:65:65', 'NVR מצלמות', 'camera', 'Hikvision', 'DS-7604NI-K1', ['ARP', 'ONVIF', 'UPnP']),
+      dev('192.168.1.70', 'ec:b5:fa:70:70:70', 'Hue Bridge', 'iot', 'Philips (Signify)', 'BSB002', ['ARP', 'mDNS']),
+      dev('192.168.1.71', '24:62:ab:71:71:71', 'דוד שמש – Switcher', 'iot', 'Switcher', 'V4', ['ARP']),
+      dev('192.168.1.72', '50:ec:50:72:72:72', 'שואב רובוטי', 'iot', 'Roborock', 'S8', ['ARP', 'mDNS']),
+      dev('192.168.1.73', 'c4:5b:be:73:73:73', 'תריס סלון', 'iot', 'Sonoff', 'DUALR3', ['ARP', 'mDNS']),
+      dev('192.168.1.74', 'c4:5b:be:74:74:74', 'מזגן – חדר עבודה', 'iot', 'Tadiran', 'Wi-Fi module', ['ARP']),
+      dev('192.168.1.80', '9c:7b:ef:80:80:80', 'HP LaserJet M110', 'printer', 'HP', 'LaserJet M110we', ['ARP', 'mDNS', 'UPnP']),
+      dev('192.168.1.101', '1a:3f:92:c0:01:01', 'iPhone של רפי', 'phone', '', '', ['ARP', 'mDNS'], { randomMac: true }),
+      dev('192.168.1.102', '3e:91:0a:77:02:02', 'Galaxy S24', 'phone', '', '', ['ARP'], { randomMac: true }),
+      dev('192.168.1.103', '6a:20:d1:5e:03:03', 'iPad', 'phone', '', '', ['ARP', 'mDNS'], { randomMac: true }),
+      dev('192.168.1.120', '58:d3:49:0e:12:0c', '', 'unknown', '', '', ['ARP'])
+    ]
+  };
+  M.net.counts = Object.fromEntries(Object.keys(CATS).map((k) => [k, M.net.devices.filter((d) => d.category === k).length]));
+  const RACK_TYPES = { router: 'נתב', modem: 'מודם / ONT סיב', switch: "סוויץ'", ap: 'נקודת גישה / מגדיל טווח', patch: 'פאנל ניתוב', nas: 'NAS', nvr: 'מקליט מצלמות (NVR)', ups: 'אל-פסק (UPS)', server: 'שרת', other: 'אחר' };
+  M.rack = [
+    { id: 'r1', type: 'modem', name: 'ONT סיב אופטי', model: 'Nokia G-010G-T', ip: '', ports: 1, notes: 'מגיע מהקיר' },
+    { id: 'r2', type: 'router', name: 'נתב ראשי', model: 'Be Router F@st 5670', ip: '192.168.1.1', ports: 4, notes: '' },
+    { id: 'r3', type: 'patch', name: 'פאנל ניתוב', model: 'Cat6 24 פורטים', ip: '', ports: 24, notes: 'חדרים 1–6' },
+    { id: 'r4', type: 'switch', name: "סוויץ' ראשי", model: 'TP-Link TL-SG1016D', ip: '', ports: 16, notes: 'לא מנוהל' },
+    { id: 'r5', type: 'nvr', name: 'מקליט מצלמות', model: 'Hikvision DS-7604NI-K1', ip: '192.168.1.65', ports: 4, notes: '4 מצלמות PoE' },
+    { id: 'r6', type: 'nas', name: 'NAS גיבויים', model: 'Synology DS220+', ip: '192.168.1.10', ports: 1, notes: '' },
+    { id: 'r7', type: 'ups', name: 'אל-פסק', model: 'APC Back-UPS 700', ip: '', ports: 0, notes: 'מחזיק את כל הארון' }
+  ];
+
+  M.rooms = ['סלון', 'מטבח', 'חדר שינה', 'חדר ילדים', 'חדר עבודה', 'כניסה', 'מרפסת / חצר', 'ארון תקשורת'];
+  const ROOM_OF = { '192.168.1.1': 'ארון תקשורת', '192.168.1.2': 'סלון', '192.168.1.3': 'חדר שינה', '192.168.1.10': 'ארון תקשורת', '192.168.1.20': 'חדר עבודה',
+    '192.168.1.40': 'סלון', '192.168.1.41': 'חדר שינה', '192.168.1.45': 'סלון', '192.168.1.50': 'ארון תקשורת', '192.168.1.60': 'כניסה', '192.168.1.61': 'מרפסת / חצר',
+    '192.168.1.62': 'כניסה', '192.168.1.65': 'ארון תקשורת', '192.168.1.70': 'סלון', '192.168.1.71': 'מרפסת / חצר', '192.168.1.72': 'סלון', '192.168.1.73': 'סלון',
+    '192.168.1.74': 'חדר עבודה', '192.168.1.80': 'חדר עבודה', '192.168.1.103': 'חדר ילדים' };
+  M.net.devices.forEach((d) => { d.room = ROOM_OF[d.ip] || ''; });
+  M.labels = {};
+  M.ra = { mode: 'off' };
+
+  const ev = (text) => M.events.unshift({ t: Date.now(), type: 'demo', text });
+
+  function sys(id) {
+    const base = {
+      server: { name: 'OSMO-PC', os: 'Windows 11 Pro', cores: 8, total: 16 * GB, used: rnd(9.4, 10.2) * GB, cpu: rnd(9, 16), up: 6 * 86400 + 4 * 3600, ip: '192.168.1.50', disks: [{ name: 'C:', total: 512 * GB, free: 230 * GB }, { name: 'D:', total: 2000 * GB, free: 1588 * GB }] },
+      studio: { name: 'STUDIO', os: 'Windows 11 Pro', cores: 16, total: 32 * GB, used: rnd(20.8, 21.9) * GB, cpu: rnd(28, 40), up: 2 * 86400 + 3600, ip: '192.168.1.20', disks: [{ name: 'C:', total: 1000 * GB, free: 390 * GB }] },
+      laptop: { name: 'GIG-LAPTOP', os: 'Windows 11 Home', cores: 8, total: 16 * GB, used: rnd(6, 6.6) * GB, cpu: rnd(5, 11), up: 5 * 3600, ip: '192.168.1.31', disks: [{ name: 'C:', total: 512 * GB, free: 140 * GB }] }
+    }[id];
+    return { name: base.name, hostname: base.name, os: base.os, platform: 'win32', uptime: base.up + (Date.now() - now) / 1000, cpu: Math.round(base.cpu * 10) / 10, cpuModel: '', cores: base.cores, mem: { total: base.total, free: base.total - base.used }, disks: base.disks, addresses: [], lanIp: base.ip };
+  }
+  function procs(id) {
+    const list = (M.procs[id] || []).map((p) => ({ pid: p.pid, name: p.name, title: p.title, mem: p.mem * rnd(0.97, 1.03), cpu: Math.round(Math.max(0, p.cpuBase * rnd(0.6, 1.4)) * 10) / 10, protected: p.protected }));
+    list.sort((a, b) => b.cpu - a.cpu || b.mem - a.mem);
+    return { sampledAt: Date.now(), warm: true, count: list.length + 140, processes: list };
+  }
+  const adg = () => ({ url: '#', running: true, protection: M.protection, version: 'v0.107.79', periodHours: 24, queries: 12480, blocked: 2296, blockedPct: 18.4, avgMs: 12.3,
+    topClients: [{ name: '192.168.1.40', count: 5120 }, { name: '100.101.12.3', count: 3010 }, { name: '192.168.1.20', count: 2400 }],
+    topBlocked: [{ name: 'doubleclick.net', count: 812 }, { name: 'app-measurement.com', count: 430 }, { name: 'samsungads.com', count: 388 }, { name: 'graph.facebook.com', count: 201 }],
+    topQueried: [{ name: 'www.google.com', count: 1210 }, { name: 'api.beatport.com', count: 640 }, { name: 'web.whatsapp.com', count: 600 }] });
+  const ts = () => ({ state: 'Running', connected: true, tailnet: 'osmomusic.github', self: { name: 'osmo-pc', ip: '100.101.12.50', dns: 'osmo-pc.tail1234.ts.net' },
+    peers: [
+      { name: 'iphone-rafi', dns: '', os: 'iOS', ip: '100.101.12.3', online: true, lastSeen: null, direct: true, relay: '' },
+      { name: 'studio', dns: '', os: 'windows', ip: '100.101.12.20', online: true, lastSeen: null, direct: true, relay: '' },
+      { name: 'gig-laptop', dns: '', os: 'windows', ip: '100.101.12.7', online: true, lastSeen: null, direct: false, relay: 'tlv' },
+      { name: 'kids-pc', dns: '', os: 'windows', ip: '100.101.12.24', online: false, lastSeen: new Date(now - 26 * 3600e3).toISOString(), direct: false, relay: '' }
+    ], online: 3 });
+  const nc = () => ({ configured: true, url: '#', installed: true, maintenance: false, version: '32.0.2', info: { freeSpace: 1588 * GB, files: 48213, users: 3 } });
+
+  function err(status, error) { const e = new Error(error); e.status = status; throw e; }
+  const routes = [
+    ['GET', /^\/api\/session$/, () => ({ loggedIn: M.loggedIn, needsSetup: false, canSetup: false, name: M.name, version: '0.1.0 · הדגמה' })],
+    ['POST', /^\/api\/login$/, () => { M.loggedIn = true; ev('כניסה למערכת'); return { ok: true }; }],
+    ['POST', /^\/api\/logout$/, () => { M.loggedIn = false; return { ok: true }; }],
+    ['GET', /^\/api\/overview$/, () => ({ system: { ok: true, data: sys('server') }, adguard: { ok: true, data: adg() }, tailscale: { ok: true, data: ts() }, nextcloud: { ok: true, data: nc() }, network: { ok: true, data: { scannedAt: Date.now() - 20000, total: M.net.devices.length, counts: M.net.counts, router: M.net.router } }, events: M.events.slice(0, 12) })],
+    ['GET', /^\/api\/adguard$/, adg],
+    ['POST', /^\/api\/adguard\/protection$/, (b) => { M.protection = !!b.enabled; ev(b.enabled ? 'חסימת הפרסומות הופעלה' : 'חסימת הפרסומות הושבתה'); return { ok: true }; }],
+    ['GET', /^\/api\/tailscale$/, ts],
+    ['GET', /^\/api\/ports/, () => ({ available: true, router: { name: 'Bezeq Be Router', ip: '192.168.1.1', service: 'WANIPConnection:1' }, localIp: '192.168.1.50', externalIp: '79.180.45.12', behindNat: false, mappings: M.mappings })],
+    ['POST', /^\/api\/ports$/, (b) => {
+      const ext = Number(b.externalPort);
+      if (!(ext >= 1 && ext <= 65535)) err(400, 'מספר פורט חייב להיות בין 1 ל-65535');
+      if (!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(b.internalClient)) err(400, 'המחשב היעד חייב להיות כתובת ברשת הביתית');
+      if (ext === 3389) err(400, 'בהדגמה הזו פורט 3389 חסום בכוונה – אל תחשוף שולחן עבודה מרוחק לאינטרנט');
+      for (const p of b.protocol === 'BOTH' ? ['TCP', 'UDP'] : [b.protocol]) {
+        if (M.mappings.find((m) => m.externalPort === ext && m.protocol === p)) err(409, 'הפורט החיצוני כבר תפוס על ידי כלל אחר');
+        M.mappings.push({ externalPort: ext, protocol: p, internalPort: Number(b.internalPort) || ext, internalClient: b.internalClient, enabled: true, description: 'Osmo: ' + b.name, ours: true, lease: 0 });
+      }
+      ev('נפתח פורט ' + ext + ' (' + b.protocol + ') אל ' + b.internalClient + ' – ' + b.name);
+      return { ok: true };
+    }],
+    ['POST', /^\/api\/ports\/toggle$/, (b) => { const m = M.mappings.find((x) => x.externalPort === b.externalPort && x.protocol === b.protocol); m.enabled = b.enabled; ev((b.enabled ? 'הופעל' : 'הושבת') + ' פורט ' + b.externalPort); return { ok: true }; }],
+    ['POST', /^\/api\/ports\/delete$/, (b) => { M.mappings = M.mappings.filter((x) => !(x.externalPort === b.externalPort && x.protocol === b.protocol)); ev('נסגר ונמחק פורט ' + b.externalPort); return { ok: true }; }],
+
+
+    ['GET', /^\/api\/network\/([^/]+)\/connect$/, (b, m) => {
+      const ip = decodeURIComponent(m[1]); const d = M.net.devices.find((x) => x.ip === ip);
+      if (!d) err(404, 'המכשיר לא נמצא');
+      const web = (label, https, port, path) => ({ kind: 'web', label, port: port || (https ? 443 : 80), url: (https ? 'https://' : 'http://') + ip + (port ? ':' + port : '') + (path || '') });
+      const by = {
+        router: [web('ממשק ווב'), web('ממשק ווב מאובטח', true)],
+        switch: [web('ממשק ווב')],
+        nas: [web('ממשק הניהול (Synology DSM)', true, 5001), { kind: 'smb', label: 'תיקיות משותפות', port: 445, copy: '\\\\' + ip, hint: 'הדבק בשורת הכתובת של סייר הקבצים' }, { kind: 'ssh', label: 'טרמינל (SSH)', port: 22, url: 'ssh://' + ip, copy: 'ssh ' + ip }],
+        camera: [web('ממשק ווב'), { kind: 'rtsp', label: 'שידור וידאו חי (RTSP)', port: 554, copy: 'rtsp://' + ip + ':554/', hint: 'פתח ב-VLC: מדיה ← פתח זרם רשת. לרוב צריך גם שם משתמש וסיסמה של המצלמה' }],
+        printer: [web('ממשק ווב')],
+        computer: [{ kind: 'rdp', label: 'שולחן עבודה מרוחק (Windows)', port: 3389, download: '/api/network/' + ip + '/rdp' }, { kind: 'smb', label: 'תיקיות משותפות', port: 445, copy: '\\\\' + ip, hint: 'הדבק בשורת הכתובת של סייר הקבצים' }],
+        iot: d.name === 'Hue Bridge' ? [web('ממשק ווב')] : [], media: [], phone: [], unknown: []
+      };
+      return { ip, name: d.name, category: d.category, openPorts: [], options: by[d.category] || [] };
+    }],
+    ['GET', /^\/api\/network/, () => { M.net.scannedAt = Date.now() - 20000; return M.net; }],
+    ['POST', /^\/api\/network\/label$/, (b) => { const d = M.net.devices.find((x) => x.mac === b.mac); if (b.name) d.name = b.name; if (b.type) { d.category = b.type; d.categoryLabel = CATS[b.type]; } d.room = b.room || ''; d.labeled = true; M.net.counts = Object.fromEntries(Object.keys(CATS).map((k) => [k, M.net.devices.filter((x) => x.category === k).length])); return { ok: true }; }],
+
+    ['GET', /^\/api\/rooms$/, () => M.rooms],
+    ['POST', /^\/api\/rooms$/, (b) => { const n = String(b.name || '').trim(); if (!n) err(400, 'צריך שם לחדר'); if (M.rooms.includes(n)) err(400, 'כבר יש חדר בשם הזה'); M.rooms.push(n); return M.rooms; }],
+    ['DELETE', /^\/api\/rooms\/(.+)$/, (b, m) => { const n = decodeURIComponent(m[1]); M.rooms = M.rooms.filter((r) => r !== n); M.net.devices.forEach((d) => { if (d.room === n) d.room = ''; }); return M.rooms; }],
+    ['GET', /^\/api\/cabinet$/, () => ({ items: M.rack, types: RACK_TYPES })],
+    ['POST', /^\/api\/cabinet$/, (b) => { if (!b.name) err(400, 'צריך שם לציוד'); const it = { id: 'r' + Date.now(), type: b.type, name: b.name, model: b.model || '', ip: b.ip || '', ports: Number(b.ports) || 0, notes: b.notes || '' }; M.rack.push(it); ev('נוסף לארון התקשורת: ' + it.name); return it; }],
+    ['DELETE', /^\/api\/cabinet\/([^/]+)$/, (b, m) => { M.rack = M.rack.filter((x) => x.id !== m[1]); return { ok: true }; }],
+    ['POST', /^\/api\/cabinet\/([^/]+)\/move$/, (b, m) => { const i = M.rack.findIndex((x) => x.id === m[1]); const j = i + (b.dir === 'up' ? -1 : 1); if (j >= 0 && j < M.rack.length) [M.rack[i], M.rack[j]] = [M.rack[j], M.rack[i]]; return { ok: true }; }],
+    ['GET', /^\/api\/remote-access$/, () => ({ available: true, connected: true, mode: M.ra.mode, host: 'osmo-pc.tail1234.ts.net', url: M.ra.mode === 'off' ? '' : 'https://osmo-pc.tail1234.ts.net' })],
+    ['POST', /^\/api\/remote-access$/, (b) => { M.ra.mode = b.mode; ev('גישה מרחוק ללוח הבקרה ' + (b.mode === 'off' ? 'כובתה' : 'הופעלה') + ' (הדגמה)'); return { ok: true }; }],
+    ['GET', /^\/api\/computers$/, () => M.computers],
+    ['POST', /^\/api\/computers$/, (b) => {
+      if (!b.name || !b.url) err(400, 'צריך שם וכתובת');
+      if (String(b.token || '').length < 16) err(400, 'צריך להדביק את קוד הסוכן של המחשב');
+      const c = { id: 'pc' + Date.now(), name: b.name, url: b.url, mac: b.mac || '', lanIp: b.lanIp || '', local: false, offline: true };
+      M.computers.push(c); ev('נוסף מחשב: ' + c.name); return c;
+    }],
+    ['DELETE', /^\/api\/computers\/([^/]+)$/, (b, m) => { M.computers = M.computers.filter((c) => c.id !== m[1]); ev('הוסר מחשב מהרשימה'); return { ok: true }; }],
+    ['GET', /^\/api\/computers\/local\/system$/, () => ({ real: true, device: D })],
+    ['GET', /^\/api\/computers\/local\/processes$/, () => err(403, 'דפדפן לא מורשה לראות את התהליכים של המחשב שלך – אחרי התקנת Osmo Home Server הם יופיעו כאן בזמן אמת, עם אפשרות לסגור כל תוכנה.')],
+    ['POST', /^\/api\/computers\/local\/(power|kill)$/, () => err(403, 'בפיילוט אין שליטה במחשב שלך')],
+    ['GET', /^\/api\/computers\/([^/]+)\/system$/, (b, m) => { const c = M.computers.find((x) => x.id === m[1]); if (!c || c.offline) err(502, 'המחשב לא עונה – כנראה כבוי. אפשר להדליק אותו מרחוק (Wake-on-LAN)'); return sys(m[1]); }],
+    ['GET', /^\/api\/computers\/([^/]+)\/processes$/, (b, m) => { const c = M.computers.find((x) => x.id === m[1]); if (!c || c.offline) err(502, 'המחשב לא עונה'); return procs(m[1]); }],
+    ['POST', /^\/api\/computers\/([^/]+)\/kill$/, (b, m) => { const list = M.procs[m[1]]; const p = list.find((x) => x.pid === b.pid); if (!p) err(404, 'התהליך לא נמצא'); M.procs[m[1]] = list.filter((x) => x !== p); ev('נסגר תהליך ' + p.name); return { ok: true, name: p.name }; }],
+    ['POST', /^\/api\/computers\/([^/]+)\/power$/, (b) => { ev({ restart: 'הפעלה מחדש', shutdown: 'כיבוי', cancel: 'ביטול כיבוי' }[b.action] + ' (הדגמה – לא באמת)'); return { ok: true }; }],
+    ['POST', /^\/api\/computers\/([^/]+)\/wake$/, (b, m) => { const c = M.computers.find((x) => x.id === m[1]); ev('נשלחה פקודת הדלקה ל-' + c.name); setTimeout(() => { c.offline = false; M.procs[c.id] = M.procs[c.id] || [{ pid: 5000, name: 'explorer', cpuBase: 1, mem: 120 * MB, title: '' }, { pid: 5012, name: 'Minecraft', cpuBase: 12, mem: 1.4 * GB, title: 'Minecraft 1.21' }]; }, 6000); return { ok: true }; }],
+    ['GET', /^\/api\/settings$/, () => ({ name: M.name, port: 8420, agentToken: M.agentToken, lanIp: '192.168.1.50', addresses: [{ ip: '192.168.1.50', tailscale: false }, { ip: '100.101.12.50', tailscale: true }], adguard: { url: 'http://127.0.0.1:3000', user: 'admin', passSet: true }, nextcloud: { url: 'https://192.168.1.50:11000', user: 'rafi', appPasswordSet: true, allowSelfSigned: true }, tailscale: { cli: '' } })],
+    ['POST', /^\/api\/settings$/, (b) => { if (b.name) M.name = b.name; ev('ההגדרות עודכנו'); return { ok: true }; }],
+    ['POST', /^\/api\/password$/, () => ({ ok: true })],
+    ['POST', /^\/api\/agent-token\/rotate$/, () => { M.agentToken = Array.from({ length: 48 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join(''); return { agentToken: M.agentToken }; }]
+  ];
+  // עבור מחשב שהודלק: נתוני מערכת גנריים
+  const sysOrig = sys;
+  sys = function (id) { return sysOrig(id) || sysOrig('laptop'); };
+
+  window.fetch = async function (url, opts = {}) {
+    const method = (opts.method || 'GET').toUpperCase();
+    const path = String(url).split('?')[0];
+    const body = opts.body ? JSON.parse(opts.body) : {};
+    await detectP;
+    await new Promise((r) => setTimeout(r, 120 + Math.random() * 180));
+    for (const [m, re, fn] of routes) {
+      const match = m === method && re.exec(path);
+      if (!match) continue;
+      try {
+        if (path !== '/api/session' && path !== '/api/login' && !M.loggedIn) return new Response(JSON.stringify({ error: 'צריך להתחבר', needLogin: true }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify(fn(body, match)), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      } catch (e) {
+        return new Response(JSON.stringify({ error: e.message }), { status: e.status || 500, headers: { 'Content-Type': 'application/json' } });
+      }
+    }
+    return new Response(JSON.stringify({ error: 'לא נמצא' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+  };
+
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    const href = a.getAttribute('href') || '';
+    if (href.includes('/rdp') || /^(https?|ssh|vnc):\/\/(192\.168|100\.)/.test(href)) { e.preventDefault(); e.stopPropagation(); window.toast && toast(href.includes('/rdp') ? 'בתוכנה האמיתית יורד קובץ ‎.rdp‎ ונפתח חיבור לשולחן העבודה של המחשב' : 'בתוכנה האמיתית זה פותח את ' + href + ' – כאן זו הדגמה'); }
+    else if (href === '#') { e.preventDefault(); e.stopPropagation(); window.toast && toast('בתוכנה האמיתית זה פותח את השירות בלשונית חדשה'); }
+  }, true);
+})();
+
+</script>
+<script>
+'use strict';
+/* Osmo Home Server – ממשק הווב (Osmo Softwares) */
+
+// ---------- עזרים ----------
+const $ = (sel, root = document) => root.querySelector(sel);
+const app = $('#app');
+
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return '\u2066' + (n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i] + '\u2069';
+}
+function fmtNum(n) { return (Number(n) || 0).toLocaleString('he-IL'); }
+function fmtUptime(sec) {
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  return d ? d + ' ימים ו-' + h + ' שעות' : h + ' שעות ו-' + Math.floor((sec % 3600) / 60) + ' דק׳';
+}
+function timeAgo(t) {
+  if (!t) return '';
+  const s = Math.floor((Date.now() - new Date(t).getTime()) / 1000);
+  if (s < 60) return 'עכשיו';
+  if (s < 3600) return 'לפני ' + Math.floor(s / 60) + ' דק׳';
+  if (s < 86400) return 'לפני ' + Math.floor(s / 3600) + ' שעות';
+  const d = new Date(t);
+  return d.toLocaleDateString('he-IL') + ' ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+}
+function pct(used, total) { return total ? Math.round((used / total) * 100) : 0; }
+
+async function api(method, path, body) {
+  const opts = { method, headers: {}, credentials: 'same-origin' };
+  if (body !== undefined) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opts);
+  let data = null;
+  try { data = await r.json(); } catch { /* empty */ }
+  if (r.status === 401 && data && data.needLogin) {
+    showAuth();
+    throw new Error('צריך להתחבר מחדש');
+  }
+  if (!r.ok) { const e = new Error((data && data.error) || 'שגיאה ' + r.status); e.data = data; throw e; }
+  return data;
+}
+
+function toast(text, bad) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (bad ? ' bad' : '');
+  el.textContent = text;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), bad ? 7000 : 3500);
+}
+
+function confirmBox(title, text, okLabel = 'אישור', danger = true) {
+  return new Promise((resolve) => {
+    const bg = document.createElement('div');
+    bg.className = 'modal-bg';
+    bg.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><h3>' + esc(title) + '</h3><p>' + esc(text) + '</p>' +
+      '<div class="row" style="justify-content:flex-start"><button class="btn ' + (danger ? 'danger' : 'primary') + '" data-r="1">' + esc(okLabel) + '</button>' +
+      '<button class="btn" data-r="0">ביטול</button></div></div>';
+    bg.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-r]');
+      if (b || e.target === bg) { bg.remove(); resolve(!!(b && b.dataset.r === '1')); }
+    });
+    document.body.appendChild(bg);
+    $('[data-r="1"]', bg).focus();
+  });
+}
+
+function formData(form) {
+  const out = {};
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    if (el.type === 'checkbox') out[el.name] = el.checked;
+    else out[el.name] = el.value;
+  }
+  return out;
+}
+
+const icons = {
+  cloud: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#53BDEB" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/></svg>',
+  shield: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00A884" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
+  lock: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00A884" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  warn: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFB168" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:2px"><path d="M12 3l10 18H2z"/><path d="M12 10v5"/><path d="M12 18h.01"/></svg>'
+};
+
+// ---------- מצב ----------
+const S = {
+  session: null,
+  page: '',
+  token: 0,          // מתחלף בכל מעבר עמוד – עוצר רענונים של העמוד הקודם
+  timers: [],
+  pc: 'local',
+  procFilter: '',
+  lastProcs: null,
+  computers: []
+};
+
+function clearTimers() {
+  S.timers.forEach(clearTimeout);
+  S.timers = [];
+}
+function every(ms, fn) {
+  const tok = S.token;
+  const loop = async () => {
+    if (tok !== S.token) return;
+    try { await fn(); } catch { /* מוצג בעמוד */ }
+    if (tok === S.token) S.timers.push(setTimeout(loop, ms));
+  };
+  loop();
+}
+
+// ---------- כניסה ----------
+async function boot() {
+  computeBase();
+  try {
+    S.session = await api('GET', '/api/session');
+  } catch (e) {
+    app.innerHTML = '<div class="boot">השרת לא עונה: ' + esc(e.message) + '</div>';
+    return;
+  }
+  if (!S.session.loggedIn) return showAuth();
+  shell();
+  route();
+}
+
+function showAuth() {
+  clearTimers();
+  S.token++;
+  const s = S.session || {};
+  let inner;
+  if (s.needsSetup && s.canSetup) {
+    inner = '<h1>ברוך הבא ל-Osmo Home Server</h1><p class="sub">צור סיסמת כניסה. איתה תיכנס מכל מכשיר – בבית או מרחוק.</p>' +
+      '<form data-form="setup" class="form-col">' +
+      '<label class="f">שם השרת<input class="i" name="name" value="' + esc(s.name || '') + '" maxlength="40"></label>' +
+      '<label class="f">סיסמה (לפחות 8 תווים)<input class="i ltr" type="password" name="password" minlength="8" required autocomplete="new-password"></label>' +
+      '<label class="f">שוב את הסיסמה<input class="i ltr" type="password" name="password2" minlength="8" required autocomplete="new-password"></label>' +
+      '<button class="btn primary">צור סיסמה והיכנס</button></form>';
+  } else if (s.needsSetup) {
+    inner = '<h1>עוד לא הוגדרה סיסמה</h1><p class="sub" style="line-height:1.7">מטעמי אבטחה, את הסיסמה הראשונה יוצרים רק מהמחשב שעליו רץ השרת.<br>פתח שם בדפדפן: <span class="mono">http://localhost:8420</span></p>';
+  } else {
+    inner = '<h1>כניסה</h1><p class="sub">' + esc(s.name || 'Osmo Home Server') + '</p>' +
+      '<form data-form="login" class="form-col">' +
+      '<label class="f">סיסמה<input class="i ltr" type="password" name="password" required autofocus autocomplete="current-password"></label>' +
+      '<button class="btn primary">היכנס</button></form>';
+  }
+  app.innerHTML = '<div class="auth"><div class="card"><div class="logo" style="padding:0"><i>O</i>Osmo <span>Home</span></div>' + inner +
+    '<div class="small">Osmo Softwares · גרסה ' + esc(s.version || '') + '</div></div></div>';
+  const first = $('input[type=password]', app);
+  if (first) first.focus();
+}
+
+// ---------- מבנה ----------
+const PAGES = [
+  ['dashboard', 'לוח בקרה'],
+  ['adguard', 'חסימת פרסומות'],
+  ['remote', 'גישה מרחוק'],
+  ['ports', 'פורטים בנתב'],
+  ['computers', 'מחשבים ברשת'],
+  ['cabinet', 'ארון התקשורת'],
+  ['settings', 'הגדרות'],
+  ['install', 'איך מתקינים']
+];
+
+// ---------- כתובות: לכל עמוד קישור משלו ----------
+const ROUTING = window.OSMO_ROUTING || (location.protocol === 'file:' ? 'hash' : 'path');
+let BASE = '/';
+function pageIds() { return PAGES.map((p) => p[0]); }
+function computeBase() {
+  let p = location.pathname.replace(/index\.html$/, '');
+  const segs = p.replace(/\/+$/, '').split('/');
+  if (pageIds().includes(segs[segs.length - 1])) segs.pop();
+  BASE = (segs.join('/') + '/').replace(/\/{2,}/g, '/');
+}
+function pageFromLocation() {
+  const h = location.hash.replace(/^#\/?/, '').split('?')[0];
+  if (h && pageIds().includes(h)) return h;
+  if (ROUTING === 'path') {
+    const seg = location.pathname.replace(/index\.html$/, '').replace(/\/+$/, '').split('/').pop();
+    if (pageIds().includes(seg)) return seg;
+  }
+  return 'dashboard';
+}
+function pageUrl(id) {
+  if (ROUTING === 'hash') return id === 'dashboard' ? '#' : '#' + id;
+  return BASE + (id === 'dashboard' ? '' : id);
+}
+function setUrl(id, replace) {
+  if (ROUTING === 'hash') {
+    const h = id === 'dashboard' ? '' : '#' + id;
+    if (location.hash !== h) history[replace ? 'replaceState' : 'pushState'](null, '', h || location.pathname);
+  } else if (location.pathname !== pageUrl(id) || location.hash) {
+    history[replace ? 'replaceState' : 'pushState'](null, '', pageUrl(id));
+  }
+}
+function navigate(id) {
+  setUrl(id);
+  route();
+}
+window.addEventListener('popstate', () => { if (S.session && S.session.loggedIn !== false) route(); });
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest && e.target.closest('a');
+  if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+  const href = a.getAttribute('href') || '';
+  let id = a.dataset.nav || a.dataset.tab || '';
+  if (!id && href.startsWith('#/')) id = href.slice(2);
+  if (!id && /^#[a-z]+$/.test(href)) id = href.slice(1);
+  if (!id || !pageIds().includes(id)) return;
+  e.preventDefault();
+  navigate(id);
+});
+
+const TABS = [
+  ['dashboard', 'בית', '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'],
+  ['cabinet', 'ארון', '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 7h8M8 12h8M8 17h8"/>'],
+  ['computers', 'מחשבים', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'],
+  ['remote', 'מרחוק', '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>']
+];
+const tabIcon = (d) => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+
+function shell() {
+  app.innerHTML = '<div class="layout">' +
+    '<header class="topbar"><div class="logo" style="padding:0"><i>O</i>Osmo <span>Home</span></div><span class="tb-name">' + esc(S.session.name) + '</span></header>' +
+    '<nav class="side" aria-label="תפריט">' +
+    '<div class="logo"><i>O</i>Osmo <span>Home</span></div><div class="nav">' +
+    PAGES.map(([id, label]) => '<a href="' + pageUrl(id) + '" data-nav="' + id + '">' + label + '</a>').join('') +
+    '</div><div class="spacer"></div><a class="ext cloud-link" href="#" target="_blank" rel="noopener" hidden>פתח את הענן ↗</a>' +
+    '<button class="btn sm" data-act="logout" style="margin:8px 10px 0">התנתק</button>' +
+    '<div class="foot">Osmo Softwares · גרסה ' + esc(S.session.version) + '</div></nav>' +
+    '<main class="main" id="main"></main>' +
+    '<nav class="tabbar" aria-label="תפריט ראשי">' +
+    TABS.map(([id, label, icon]) => '<a href="' + pageUrl(id) + '" data-tab="' + id + '"><span class="ti">' + tabIcon(icon) + '</span>' + label + '</a>').join('') +
+    '<button data-act="more" data-tab="more"><span class="ti">' + tabIcon('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>') + '</span>עוד</button></nav>' +
+    '<div class="sheet-bg" id="sheet" hidden><div class="sheet" role="dialog" aria-modal="true" aria-label="עוד"><div class="sheet-handle"></div>' +
+    PAGES.filter(([id]) => !TABS.find((t) => t[0] === id)).map(([id, label]) => '<a href="' + pageUrl(id) + '" data-nav="' + id + '" class="sheet-item">' + label + '</a>').join('') +
+    '<a class="sheet-item cloud-link" href="#" target="_blank" rel="noopener" hidden>פתח את הענן ↗</a>' +
+    '<button class="sheet-item danger" data-act="logout">התנתק</button>' +
+    '<div class="small" style="text-align:center;padding:10px">Osmo Softwares · גרסה ' + esc(S.session.version) + '</div></div></div>' +
+    '</div>';
+  $('#sheet').addEventListener('click', (e) => {
+    if (e.target.id === 'sheet' || e.target.closest('.sheet-item')) $('#sheet').hidden = true;
+  });
+}
+
+function route() {
+  const page = pageFromLocation();
+  if (ROUTING === 'path' && location.hash) setUrl(page, true);
+  const label = (PAGES.find((p) => p[0] === page) || [])[1] || '';
+  document.title = (page === 'dashboard' ? '' : label + ' · ') + 'Osmo Home Server';
+  clearTimers();
+  S.token++;
+  S.page = page;
+  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page));
+  const inTabs = TABS.some((t) => t[0] === page);
+  document.querySelectorAll('[data-tab]').forEach((a) => a.classList.toggle('active', a.dataset.tab === page || (!inTabs && a.dataset.tab === 'more')));
+  const sh = $('#sheet');
+  if (sh) sh.hidden = true;
+  window.scrollTo(0, 0);
+  const main = $('#main');
+  if (!main) return;
+  main.innerHTML = '<div class="empty">טוען…</div>';
+  ({ dashboard, adguard: adguardPage, remote, ports, computers: computersPage, cabinet: cabinetPage, settings, install: window.installPage })[page](main);
+}
+window.addEventListener('hashchange', () => { if (S.session && S.session.loggedIn !== false) route(); });
+
+// ---------- לוח בקרה ----------
+function dashboard(main) {
+  main.innerHTML = '<div class="head"><div><h1>' + esc(S.session.name) + '</h1><div class="sub" id="d-status">בודק שירותים…</div></div>' +
+    '<div class="row"><button class="btn" data-act="refresh">רענן</button></div></div>' +
+    '<div class="grid3"><section class="card" id="d-nc"></section><section class="card" id="d-ag"></section><section class="card" id="d-ts"></section></div>' +
+    '<section class="card" id="d-net"></section>' +
+    '<section class="card" id="d-sys"></section>' +
+    '<div class="grid2"><section class="card" id="d-dev"></section><section class="card" id="d-ev"></section></div>';
+  every(15000, loadOverview);
+}
+
+async function loadOverview() {
+  const tok = S.token;
+  const o = await api('GET', '/api/overview');
+  if (tok !== S.token) return;
+  renderNc(o.nextcloud);
+  renderAg(o.adguard);
+  renderTs(o.tailscale);
+  renderNet(o.network);
+  renderSys(o.system);
+  renderDevices(o.tailscale);
+  renderEvents(o.events);
+  const okCount = [o.nextcloud.ok && o.nextcloud.data.configured, o.adguard.ok, o.tailscale.ok && o.tailscale.data.connected].filter(Boolean).length;
+  $('#d-status').innerHTML = '<span class="pill" style="color:' + (okCount === 3 ? 'var(--ok)' : 'var(--warn)') + '"><span class="dot' + (okCount === 3 ? '' : ' bad') + '"></span>' +
+    (okCount === 3 ? 'כל 3 השירותים פועלים · הרשת מוגנת' : okCount + ' מתוך 3 שירותים פועלים') + '</span>';
+  if (o.nextcloud.ok && o.nextcloud.data.url) document.querySelectorAll('.cloud-link').forEach((cl) => { cl.href = o.nextcloud.data.url; cl.hidden = false; });
+}
+
+function cardHead(icon, title, badge) {
+  return '<div class="card-top"><div class="card-title">' + icon + title + '</div>' + badge + '</div>';
+}
+function badge(kind, text) { return '<span class="badge ' + kind + '">' + esc(text) + '</span>'; }
+function notReady(r, what) {
+  if (r.notConfigured) return '<div class="lines">' + esc(what) + ' עוד לא מוגדר.</div><a href="#/settings">להגדרות ←</a>';
+  if (r.notInstalled) return '<div class="lines">' + esc(r.error) + '.</div><a href="https://tailscale.com/download/windows" target="_blank" rel="noopener">הורדת Tailscale ↗</a>';
+  return '<div class="err">' + esc(r.error) + '</div><a href="#/settings">בדוק את ההגדרות ←</a>';
+}
+
+function renderNc(r) {
+  const el = $('#d-nc');
+  if (!r.ok) { el.innerHTML = cardHead(icons.cloud, 'ענן קבצים', badge('bad', 'לא זמין')) + '<div class="small">Nextcloud</div>' + notReady(r, 'Nextcloud'); return; }
+  const d = r.data;
+  if (!d.configured) { el.innerHTML = cardHead(icons.cloud, 'ענן קבצים', badge('off', 'לא מוגדר')) + '<div class="small">Nextcloud</div><div class="lines">הזן את כתובת ה-Nextcloud שלך בהגדרות.</div><a href="#/settings">להגדרות ←</a>'; return; }
+  let extra = '';
+  if (d.info && !d.info.error) {
+    extra = '<div class="stats"><div class="stat"><b>' + fmtNum(d.info.files) + '</b><span>קבצים</span></div>' +
+      '<div class="stat"><b>' + fmtBytes(d.info.freeSpace) + '</b><span>מקום פנוי</span></div></div>';
+  } else if (d.info && d.info.error) {
+    extra = '<div class="small">' + esc(d.info.error) + '</div>';
+  }
+  el.innerHTML = cardHead(icons.cloud, 'ענן קבצים', d.maintenance ? badge('warn', 'מצב תחזוקה') : badge('ok', 'פועל')) +
+    '<div class="small">Nextcloud ' + esc(d.version) + '</div>' + extra +
+    '<a href="' + esc(d.url) + '" target="_blank" rel="noopener">פתח את הענן ↗</a>';
+}
+
+function renderAg(r) {
+  const el = $('#d-ag');
+  if (!r.ok) { el.innerHTML = cardHead(icons.shield, 'חסימת פרסומות', badge('bad', 'לא זמין')) + '<div class="small">AdGuard Home</div>' + notReady(r, 'AdGuard Home'); return; }
+  const d = r.data;
+  const topC = d.topClients[0];
+  const topB = d.topBlocked[0];
+  el.innerHTML = cardHead(icons.shield, 'חסימת פרסומות', d.protection ? badge('ok', 'מגן') : badge('warn', 'מושבת')) +
+    '<div class="small">AdGuard Home <span dir="ltr">' + esc(d.version) + '</span> · ב-' + d.periodHours + ' השעות האחרונות</div>' +
+    '<div class="stats"><div class="stat"><b>' + fmtNum(d.queries) + '</b><span>בקשות</span></div>' +
+    '<div class="stat"><b style="color:var(--accent)">' + d.blockedPct + '%</b><span>נחסמו</span></div></div>' +
+    '<div class="lines">' + (topC ? 'הכי פעיל: <span class="mono">' + esc(topC.name) + '</span><br>' : '') +
+    (topB ? 'נחסם הכי הרבה: <span class="mono">' + esc(topB.name) + '</span>' : '') + '</div>' +
+    '<a href="#/adguard">פרטים ושליטה ←</a>';
+}
+
+function renderTs(r) {
+  const el = $('#d-ts');
+  if (!r.ok) { el.innerHTML = cardHead(icons.lock, 'גישה מרחוק', badge('bad', 'לא זמין')) + '<div class="small">Tailscale</div>' + notReady(r, 'Tailscale'); return; }
+  const d = r.data;
+  const away = d.peers.filter((p) => p.online).length;
+  el.innerHTML = cardHead(icons.lock, 'גישה מרחוק', d.connected ? badge('ok', 'מחובר') : badge('warn', d.state || 'מנותק')) +
+    '<div class="small">Tailscale · מוצפן WireGuard · בלי פורטים פתוחים</div>' +
+    '<div class="stats"><div class="stat"><b>' + (d.peers.length + 1) + '</b><span>מכשירים ברשת</span></div>' +
+    '<div class="stat"><b style="color:var(--accent)">' + away + '</b><span>מחוברים עכשיו</span></div></div>' +
+    '<div class="lines">כתובת השרת: <span class="mono">' + esc(d.self.ip || '—') + '</span></div>' +
+    '<a href="#/remote">כל המכשירים ←</a>';
+}
+
+function renderSys(r) {
+  const el = $('#d-sys');
+  if (!r.ok) { el.innerHTML = '<h2>המחשב הזה</h2><div class="err">' + esc(r.error) + '</div>'; return; }
+  const d = r.data;
+  const memUsed = d.mem.total - d.mem.free;
+  el.innerHTML = '<div class="card-top"><h2 style="margin:0">' + esc(d.hostname) + '</h2><span class="small">' + esc(d.os) + ' · פועל ' + fmtUptime(d.uptime) + ' · IP ברשת: <span class="mono">' + esc(d.lanIp || '—') + '</span></span></div>' +
+    '<div class="tiles"><div class="tile"><span class="small">מעבד</span><b>' + d.cpu + '%</b></div>' +
+    '<div class="tile"><span class="small">זיכרון</span><b>' + fmtBytes(memUsed) + '</b> <span class="small" style="display:inline">/ ' + fmtBytes(d.mem.total) + '</span></div>' +
+    d.disks.map((k) => '<div class="tile"><span class="small">דיסק ' + esc(k.name) + ' · פנוי ' + fmtBytes(k.free) + '</span><b>' + pct(k.total - k.free, k.total) + '%</b>' +
+      '<div class="bar" style="margin-top:6px"><i style="width:' + pct(k.total - k.free, k.total) + '%"></i></div></div>').join('') + '</div>';
+}
+
+function renderDevices(r) {
+  const el = $('#d-dev');
+  if (!r.ok) { el.innerHTML = '<h2>מכשירים</h2><div class="empty">Tailscale לא זמין – אין רשימת מכשירים.</div>'; return; }
+  const peers = r.data.peers.slice(0, 6);
+  el.innerHTML = '<h2>מכשירים</h2><div class="listrows">' + (peers.length ? peers.map((p) =>
+    '<div><span>' + esc(p.name) + ' <span class="small">' + esc(p.os) + '</span></span><span style="color:' + (p.online ? 'var(--ok)' : 'var(--muted)') + '">' +
+    (p.online ? 'מחובר' + (p.direct ? ' · ישיר' : ' · דרך ממסר') : 'נראה ' + timeAgo(p.lastSeen)) + '</span></div>').join('')
+    : '<div class="empty">עוד אין מכשירים נוספים ברשת ה-Tailscale.</div>') + '</div>';
+}
+
+function renderEvents(list) {
+  const el = $('#d-ev');
+  el.innerHTML = '<h2>פעילות אחרונה</h2><div class="listrows">' + (list.length ? list.slice(0, 6).map((e) =>
+    '<div><span>' + esc(e.text) + '</span><span class="small" style="white-space:nowrap">' + timeAgo(e.t) + '</span></div>').join('')
+    : '<div class="empty">עוד אין פעילות.</div>') + '</div>';
+}
+
+// ---------- חסימת פרסומות ----------
+function adguardPage(main) {
+  main.innerHTML = '<div class="head"><div><h1>חסימת פרסומות</h1><div class="sub">AdGuard Home</div></div><div class="row" id="ag-actions"></div></div><div id="ag-body"><div class="empty">טוען…</div></div>';
+  every(20000, async () => {
+    const tok = S.token;
+    let d;
+    try { d = await api('GET', '/api/adguard'); } catch (e) {
+      if (tok === S.token) $('#ag-body').innerHTML = '<section class="card"><div class="err">' + esc(e.message) + '</div><a href="#/settings">להגדרות ←</a></section>';
+      return;
+    }
+    if (tok !== S.token) return;
+    $('#ag-actions').innerHTML = '<button class="btn ' + (d.protection ? 'danger' : 'primary') + '" data-act="ag-toggle" data-on="' + (d.protection ? '0' : '1') + '">' +
+      (d.protection ? 'השבת חסימה' : 'הפעל חסימה') + '</button><a class="btn" href="' + esc(d.url) + '" target="_blank" rel="noopener">פתח את AdGuard ↗</a>';
+    const topList = (title, arr) => '<section class="card"><h2>' + title + '</h2><div class="listrows">' +
+      (arr.length ? arr.map((x) => '<div><span class="mono" style="text-align:left">' + esc(x.name) + '</span><span>' + fmtNum(x.count) + '</span></div>').join('') : '<div class="empty">אין נתונים</div>') + '</div></section>';
+    $('#ag-body').innerHTML = '<section class="card"><div class="tiles">' +
+      '<div class="tile"><span class="small">מצב</span><b style="color:' + (d.protection ? 'var(--ok)' : 'var(--orange)') + '">' + (d.protection ? 'מגן' : 'מושבת') + '</b></div>' +
+      '<div class="tile"><span class="small">בקשות DNS (' + d.periodHours + ' ש׳)</span><b>' + fmtNum(d.queries) + '</b></div>' +
+      '<div class="tile"><span class="small">נחסמו</span><b>' + fmtNum(d.blocked) + ' (' + d.blockedPct + '%)</b></div>' +
+      '<div class="tile"><span class="small">זמן תגובה ממוצע</span><b>' + d.avgMs + ' ms</b></div></div></section>' +
+      '<div class="grid3" style="margin-top:18px">' + topList('נחסמו הכי הרבה', d.topBlocked) + topList('המכשירים הכי פעילים', d.topClients) + topList('האתרים הכי מבוקשים', d.topQueried) + '</div>';
+  });
+}
+
+// ---------- גישה מרחוק ----------
+function remote(main) {
+  main.innerHTML = '<div class="head"><div><h1>גישה מרחוק</h1><div class="sub">Tailscale – רשת פרטית מוצפנת בין המכשירים שלך</div></div></div><section class="card" id="ra-card"><div class="empty">טוען…</div></section><div id="ts-body"><div class="empty">טוען…</div></div>';
+  loadRemoteAccess();
+  every(15000, async () => {
+    const tok = S.token;
+    let d;
+    try { d = await api('GET', '/api/tailscale'); } catch (e) {
+      if (tok === S.token) $('#ts-body').innerHTML = '<section class="card"><div class="err">' + esc(e.message) + '</div>' +
+        '<div class="lines">התקן את Tailscale על המחשב הזה ועל הטלפון, והתחבר לאותו חשבון.</div><a href="https://tailscale.com/download" target="_blank" rel="noopener">הורדת Tailscale ↗</a></section>';
+      return;
+    }
+    if (tok !== S.token) return;
+    const port = location.port || '8420';
+    $('#ts-body').innerHTML = '<div class="banner info">' + icons.lock + '<div>מכל מכשיר שמחובר ל-Tailscale (גם מחוץ לבית) אפשר לפתוח את הלוח הזה בכתובת: ' +
+      '<span class="mono">http://' + esc(d.self.ip) + ':' + esc(port) + '</span>' + (d.self.dns ? ' או <span class="mono">http://' + esc(d.self.dns) + ':' + esc(port) + '</span>' : '') + '</div></div>' +
+      '<section class="card" style="margin-top:18px"><h2>מכשירים ברשת' + (d.tailnet ? ' · <span class="small">' + esc(d.tailnet) + '</span>' : '') + '</h2><div class="table-wrap"><table class="list"><thead><tr>' +
+      '<th>שם</th><th>מערכת</th><th class="num">כתובת</th><th>מצב</th><th>חיבור</th></tr></thead><tbody>' +
+      '<tr><td><b>' + esc(d.self.name) + '</b> <span class="small">(השרת)</span></td><td></td><td class="num mono">' + esc(d.self.ip) + '</td><td>' + badge(d.connected ? 'ok' : 'warn', d.connected ? 'מחובר' : d.state) + '</td><td></td></tr>' +
+      d.peers.map((p) => '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.os) + '</td><td class="num mono">' + esc(p.ip) + '</td><td>' +
+        (p.online ? badge('ok', 'מחובר') : badge('off', 'נראה ' + timeAgo(p.lastSeen))) + '</td><td class="small">' +
+        (p.online ? (p.direct ? 'ישיר' : 'דרך ממסר ' + esc(p.relay)) : '') + '</td></tr>').join('') +
+      '</tbody></table></div></section>';
+  });
+}
+
+// ---------- פורטים בנתב ----------
+async function ports(main, force) {
+  main.innerHTML = '<div class="head"><div><h1>פורטים בנתב</h1><div class="sub" id="pt-sub">מחפש את הנתב ברשת (UPnP)…</div></div>' +
+    '<button class="btn" data-act="ports-refresh">חפש שוב</button></div><div id="pt-body"></div>';
+  const tok = S.token;
+  let d;
+  let pcs = [];
+  try {
+    [d, pcs] = await Promise.all([api('GET', '/api/ports' + (force ? '?refresh=1' : '')), api('GET', '/api/computers').catch(() => [])]);
+  } catch (e) {
+    if (tok === S.token) $('#pt-body').innerHTML = '<section class="card"><div class="err">' + esc(e.message) + '</div></section>';
+    return;
+  }
+  if (tok !== S.token) return;
+  const body = $('#pt-body');
+  if (!d.available) {
+    $('#pt-sub').textContent = 'לא נמצא נתב שמאפשר שליטה';
+    body.innerHTML = '<section class="card"><h2>' + esc(d.reason) + '</h2><div class="lines">' +
+      'כדי לפתוח פורטים מכאן צריך להפעיל UPnP בהגדרות הנתב (בדרך כלל בכתובת 192.168.1.1 או 10.0.0.138, תחת "UPnP" או "NAT").<br>' +
+      'אפשר תמיד לפתוח פורט ידנית בממשק של הנתב – תחת "Port Forwarding" / "הפניית פורטים".<br>' +
+      '<b>ולרוב בכלל לא צריך:</b> לגישה שלך מבחוץ Tailscale עובד בלי שום פורט פתוח.</div></section>';
+    return;
+  }
+  $('#pt-sub').innerHTML = 'נתב: ' + esc(d.router.name) + ' · <span class="mono">' + esc(d.router.ip) + '</span>' +
+    (d.externalIp ? ' · IP חיצוני: <span class="mono">' + esc(d.externalIp) + '</span>' : '');
+  const lan = pcs.filter((c) => c.lanIp);
+  const options = lan.map((c) => '<option value="' + esc(c.lanIp) + '">' + esc(c.name) + ' · ' + esc(c.lanIp) + '</option>').join('');
+  body.innerHTML =
+    (d.behindNat ? '<div class="banner warn" style="margin-bottom:18px">' + icons.warn + '<div><strong>הנתב מקבל כתובת פרטית (' + esc(d.externalIp) + ').</strong> כנראה יש נתב נוסף לפניו או שהספק משתמש ב-CGNAT – פורט שתפתח כאן לא יהיה נגיש מהאינטרנט. Tailscale עדיין יעבוד.</div></div>' : '') +
+    '<div class="banner warn">' + icons.warn + '<div><strong>כל פורט פתוח חשוף לכל האינטרנט.</strong> לגישה שלך עדיף Tailscale (בלי פורטים פתוחים). פתח פורט רק לשירות שחייב להיות ציבורי, למשל שרת משחק לחברים. לעולם אל תפתח את 3389 (שולחן עבודה מרוחק).</div></div>' +
+    '<section class="card" style="margin-top:18px"><h2>פתיחת פורט חדש</h2><form data-form="port-add" class="form">' +
+    '<label class="f">שם<input class="i" name="name" required maxlength="40" placeholder="שרת Minecraft" style="width:170px"></label>' +
+    '<label class="f">פורט חיצוני<input class="i ltr" name="externalPort" type="number" min="1" max="65535" required style="width:110px"></label>' +
+    '<label class="f">מחשב ברשת<select class="i" name="internalClient" style="width:220px">' + options + '<option value="">כתובת אחרת…</option></select></label>' +
+    '<label class="f">כתובת אחרת<input class="i ltr" name="customIp" placeholder="192.168.1.33" style="width:140px"></label>' +
+    '<label class="f">פורט פנימי<input class="i ltr" name="internalPort" type="number" min="1" max="65535" placeholder="כמו החיצוני" style="width:110px"></label>' +
+    '<label class="f">פרוטוקול<select class="i" name="protocol" style="width:110px"><option value="TCP">TCP</option><option value="UDP">UDP</option><option value="BOTH">שניהם</option></select></label>' +
+    '<button class="btn primary">פתח פורט</button></form></section>' +
+    '<section class="card" style="margin-top:18px"><h2>כללים פעילים בנתב</h2><div class="table-wrap"><table class="list"><thead><tr>' +
+    '<th>שם</th><th class="num">פורט חיצוני</th><th>יעד ברשת</th><th>פרוטוקול</th><th>מצב</th><th></th></tr></thead><tbody>' +
+    (d.mappings.length ? d.mappings.map((m) => '<tr><td>' + esc((m.ours ? m.description.replace(/^Osmo: /, '') : m.description) || '—') + (m.ours ? '' : ' <span class="small">(לא נוצר כאן)</span>') + '</td>' +
+      '<td class="num mono">' + m.externalPort + '</td><td><span class="mono">' + esc(m.internalClient) + ':' + m.internalPort + '</span></td><td>' + esc(m.protocol) + '</td>' +
+      '<td>' + (m.enabled ? badge('ok', 'פתוח') : badge('off', 'סגור')) + '</td><td><div class="row" style="flex-wrap:nowrap">' +
+      '<button class="btn sm" data-act="port-toggle" data-port="' + m.externalPort + '" data-proto="' + esc(m.protocol) + '" data-on="' + (m.enabled ? '0' : '1') + '">' + (m.enabled ? 'סגור' : 'פתח') + '</button>' +
+      '<button class="btn sm danger" data-act="port-del" data-port="' + m.externalPort + '" data-proto="' + esc(m.protocol) + '">מחק</button></div></td></tr>').join('')
+      : '<tr><td colspan="6" class="empty">אין פורטים פתוחים בנתב. מצוין.</td></tr>') +
+    '</tbody></table></div></section>';
+}
+
+// ---------- מחשבים ברשת ----------
+async function computersPage(main) {
+  main.innerHTML = '<div class="head"><div><h1>מחשבים ברשת</h1><div class="sub">מחשבים שמריצים את Osmo Home Server · זמינים גם מרחוק דרך Tailscale</div></div>' +
+    '<button class="btn" data-act="pc-add">+ הוסף מחשב</button></div><div class="pcs"><div class="pc-list" id="pc-list"></div><div class="pc-detail">' +
+    '<section class="card" id="pc-info"><div class="empty">טוען…</div></section>' +
+    '<section class="card"><div class="card-top"><h2 style="margin:0">מנהל המשימות</h2><div class="row"><input class="i" id="proc-filter" placeholder="חיפוש תהליך…" style="height:36px;width:200px" value="' + esc(S.procFilter) + '"><span class="small" id="proc-meta"></span></div></div>' +
+    '<div class="table-wrap proc-scroll"><table class="list"><thead><tr><th>תהליך</th><th class="num">PID</th><th class="num">מעבד</th><th class="num">זיכרון</th><th></th></tr></thead><tbody id="proc-body"><tr><td colspan="5" class="empty">טוען…</td></tr></tbody></table></div></section>' +
+    '</div></div>';
+  $('#proc-filter').addEventListener('input', (e) => { S.procFilter = e.target.value; renderProcs(); });
+  try { S.computers = await api('GET', '/api/computers'); } catch (e) { toast(e.message, true); return; }
+  if (!S.computers.find((c) => c.id === S.pc)) S.pc = 'local';
+  renderPcList();
+  startPc();
+}
+
+function renderPcList() {
+  $('#pc-list').innerHTML = S.computers.map((c) => '<button class="pc' + (c.id === S.pc ? ' sel' : '') + '" data-act="pc-pick" data-id="' + esc(c.id) + '">' +
+    '<div class="n"><span>' + esc(c.name) + '</span><span class="dot" id="dot-' + esc(c.id) + '"></span></div>' +
+    '<div class="small" style="margin-top:4px">' + esc(c.lanIp || (c.url ? new URL(c.url).host : '')) + '</div></button>').join('');
+}
+
+function startPc() {
+  clearTimers();
+  S.token++;
+  S.lastProcs = null;
+  const id = S.pc;
+  const tok = S.token;
+  $('#pc-info').innerHTML = '<div class="empty">טוען…</div>';
+  $('#proc-body').innerHTML = '<tr><td colspan="5" class="empty">טוען…</td></tr>';
+  every(5000, async () => {
+    try {
+      const d = await api('GET', '/api/computers/' + id + '/system');
+      if (tok === S.token) renderPcInfo(id, d, null);
+    } catch (e) {
+      if (tok === S.token) renderPcInfo(id, null, e.message);
+    }
+  });
+  every(3000, async () => {
+    try {
+      const d = await api('GET', '/api/computers/' + id + '/processes');
+      if (tok !== S.token) return;
+      S.lastProcs = d;
+      renderProcs();
+    } catch (e) {
+      if (tok === S.token) $('#proc-body').innerHTML = '<tr><td colspan="5" class="err">' + esc(e.message) + '</td></tr>';
+    }
+  });
+}
+
+function renderPcInfo(id, d, error) {
+  const c = S.computers.find((x) => x.id === id) || {};
+  const dot = $('#dot-' + CSS.escape(id));
+  if (dot) dot.className = 'dot' + (error ? ' off' : '');
+  const actions = '<div class="row">' +
+    '<a class="btn primary" href="/api/computers/' + encodeURIComponent(id) + '/rdp" download>שולחן עבודה מרוחק</a>' +
+    '<button class="btn" data-act="pc-power" data-action="restart"' + (error ? ' disabled' : '') + '>הפעל מחדש</button>' +
+    '<button class="btn" data-act="pc-power" data-action="shutdown"' + (error ? ' disabled' : '') + '>כבה</button>' +
+    '<button class="btn" data-act="pc-power" data-action="cancel"' + (error ? ' disabled' : '') + '>בטל כיבוי</button>' +
+    (c.local ? '' : '<button class="btn" data-act="pc-wake"' + (c.mac ? '' : ' disabled title="צריך כתובת MAC"') + '>הדלק מרחוק (Wake-on-LAN)</button>' +
+      '<button class="btn danger" data-act="pc-remove">הסר מהרשימה</button>') + '</div>';
+  if (error) {
+    $('#pc-info').innerHTML = '<div class="card-top"><div><div style="font-size:20px;font-weight:800">' + esc(c.name) + '</div></div>' + badge('off', 'לא זמין') + '</div>' +
+      '<div class="err">' + esc(error) + '</div>' + actions;
+    return;
+  }
+  const used = d.mem.total - d.mem.free;
+  const sysDisk = d.disks.find((k) => /^C:?$|^\/$/.test(k.name)) || d.disks[0];
+  $('#pc-info').innerHTML = '<div class="card-top"><div><div style="font-size:20px;font-weight:800">' + esc(c.name) + '</div>' +
+    '<div class="small">' + esc(d.os) + ' · ' + esc(d.lanIp || '') + ' · פועל ' + fmtUptime(d.uptime) + '</div></div>' + badge('ok', 'פועל') + '</div>' +
+    '<div class="tiles"><div class="tile"><span class="small">מעבד · ' + d.cores + ' ליבות</span><b>' + d.cpu + '%</b></div>' +
+    '<div class="tile"><span class="small">זיכרון · מתוך ' + fmtBytes(d.mem.total) + '</span><b>' + fmtBytes(used) + '</b></div>' +
+    (sysDisk ? '<div class="tile"><span class="small">דיסק ' + esc(sysDisk.name) + ' · פנוי ' + fmtBytes(sysDisk.free) + '</span><b>' + pct(sysDisk.total - sysDisk.free, sysDisk.total) + '%</b></div>' : '') +
+    '</div>' + actions;
+}
+
+function renderProcs() {
+  const d = S.lastProcs;
+  const tb = $('#proc-body');
+  if (!d || !tb) return;
+  const f = S.procFilter.trim().toLowerCase();
+  const rows = d.processes.filter((p) => !f || p.name.toLowerCase().includes(f) || String(p.title).toLowerCase().includes(f)).slice(0, 150);
+  $('#proc-meta').textContent = d.count + ' תהליכים' + (d.warm ? '' : ' · מודד מעבד…');
+  tb.innerHTML = rows.length ? rows.map((p) => '<tr><td><span>' + esc(p.name) + '</span>' + (p.title ? ' <span class="small">' + esc(p.title.slice(0, 60)) + '</span>' : '') + '</td>' +
+    '<td class="num mono">' + p.pid + '</td><td class="num">' + p.cpu.toFixed(1) + '%</td><td class="num">' + fmtBytes(p.mem) + '</td>' +
+    '<td>' + (p.protected ? '<span class="small">מערכת</span>' : '<button class="btn sm danger" data-act="kill" data-pid="' + p.pid + '" data-name="' + esc(p.name) + '">סיים משימה</button>') + '</td></tr>').join('')
+    : '<tr><td colspan="5" class="empty">אין תהליכים תואמים</td></tr>';
+}
+
+function addPcModal() {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><h3>הוספת מחשב</h3>' +
+    '<p>על המחשב השני מתקינים את Osmo Home Server, נכנסים אצלו להגדרות ומעתיקים את "קוד הסוכן".</p>' +
+    '<form data-form="pc-add" class="form-col">' +
+    '<label class="f">שם<input class="i" name="name" required maxlength="60" placeholder="מחשב סטודיו"></label>' +
+    '<label class="f">כתובת (עדיף כתובת Tailscale)<input class="i ltr" name="url" required placeholder="http://100.101.102.103:8420"></label>' +
+    '<label class="f">קוד הסוכן<input class="i ltr" name="token" required></label>' +
+    '<label class="f">IP ברשת הביתית (לשולחן עבודה מרוחק ולפורטים)<input class="i ltr" name="lanIp" placeholder="192.168.1.20"></label>' +
+    '<label class="f">כתובת MAC (להדלקה מרחוק, לא חובה)<input class="i ltr" name="mac" placeholder="AA-BB-CC-DD-EE-FF"></label>' +
+    '<div class="row"><button class="btn primary">הוסף</button><button type="button" class="btn" data-close>ביטול</button></div></form></div>';
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
+  document.body.appendChild(bg);
+  $('input', bg).focus();
+}
+
+// ---------- הגדרות ----------
+async function settings(main) {
+  const tok = S.token;
+  let s;
+  try { s = await api('GET', '/api/settings'); } catch (e) { main.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; return; }
+  if (tok !== S.token) return;
+  main.innerHTML = '<div class="head"><div><h1>הגדרות</h1><div class="sub">כל ההגדרות נשמרות בקובץ config.json ליד התוכנה</div></div></div>' +
+    '<div class="grid2">' +
+    '<section class="card"><h2>כללי</h2><form data-form="settings" data-section="general" class="form-col">' +
+    '<label class="f">שם השרת<input class="i" name="name" value="' + esc(s.name) + '" maxlength="40"></label>' +
+    '<button class="btn primary">שמור</button></form></section>' +
+
+    '<section class="card"><h2>קוד הסוכן של המחשב הזה</h2><div class="lines">כדי לשלוט במחשב הזה ממחשב ראשי, הדבק את הקוד בעמוד "מחשבים ברשת" שם.</div>' +
+    '<input class="i ltr mono" readonly value="' + esc(s.agentToken) + '" id="agent-token">' +
+    '<div class="row"><button class="btn" data-act="copy-token">העתק</button><button class="btn danger" data-act="rotate-token">צור קוד חדש</button></div>' +
+    '<div class="small">כתובות המחשב: ' + s.addresses.map((a) => '<span class="mono">' + esc(a.ip) + '</span>' + (a.tailscale ? ' (Tailscale)' : '')).join(' · ') + ' · פורט ' + s.port + '</div></section>' +
+
+    '<section class="card"><h2>AdGuard Home</h2><form data-form="settings" data-section="adguard" class="form-col">' +
+    '<label class="f">כתובת<input class="i ltr" name="url" value="' + esc(s.adguard.url) + '" placeholder="http://127.0.0.1:3000"></label>' +
+    '<label class="f">משתמש<input class="i ltr" name="user" value="' + esc(s.adguard.user) + '" autocomplete="off"></label>' +
+    '<label class="f">סיסמה' + (s.adguard.passSet ? ' (שמורה – השאר ריק כדי לא לשנות)' : '') + '<input class="i ltr" type="password" name="pass" autocomplete="new-password"></label>' +
+    '<button class="btn primary">שמור</button></form></section>' +
+
+    '<section class="card"><h2>Nextcloud</h2><form data-form="settings" data-section="nextcloud" class="form-col">' +
+    '<label class="f">כתובת<input class="i ltr" name="url" value="' + esc(s.nextcloud.url) + '" placeholder="https://cloud.example.com"></label>' +
+    '<label class="f">משתמש מנהל (לא חובה – לנתוני אחסון)<input class="i ltr" name="user" value="' + esc(s.nextcloud.user) + '" autocomplete="off"></label>' +
+    '<label class="f">סיסמת אפליקציה' + (s.nextcloud.appPasswordSet ? ' (שמורה)' : '') + '<input class="i ltr" type="password" name="appPassword" autocomplete="new-password"></label>' +
+    '<label class="check"><input type="checkbox" name="allowSelfSigned"' + (s.nextcloud.allowSelfSigned ? ' checked' : '') + '> לקבל תעודת אבטחה עצמית (רשת ביתית)</label>' +
+    '<button class="btn primary">שמור</button></form></section>' +
+
+    '<section class="card"><h2>Tailscale</h2><form data-form="settings" data-section="tailscale" class="form-col">' +
+    '<label class="f">נתיב לתוכנה (ריק = אוטומטי)<input class="i ltr" name="cli" value="' + esc(s.tailscale.cli) + '" placeholder="C:\\Program Files\\Tailscale\\tailscale.exe"></label>' +
+    '<button class="btn primary">שמור</button></form></section>' +
+
+    '<section class="card"><h2>החלפת סיסמה</h2><form data-form="password" class="form-col">' +
+    '<label class="f">סיסמה נוכחית<input class="i ltr" type="password" name="current" required autocomplete="current-password"></label>' +
+    '<label class="f">סיסמה חדשה (לפחות 8 תווים)<input class="i ltr" type="password" name="password" minlength="8" required autocomplete="new-password"></label>' +
+    '<button class="btn primary">החלף סיסמה</button></form></section>' +
+    '</div>';
+}
+
+// ---------- מי מחובר עכשיו (לוח בקרה) ----------
+const CAT_ICON = {
+  router: '<path d="M4 15h16v5H4z"/><path d="M8 17.5h.01M12 15V9M8 7a6 6 0 0 1 8 0"/>',
+  switch: '<rect x="3" y="8" width="18" height="8" rx="2"/><path d="M7 12h.01M10 12h.01M13 12h.01M16 12h.01"/>',
+  camera: '<path d="M3 8h12v8H3z"/><path d="M15 11l6-3v8l-6-3"/>',
+  iot: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/>',
+  media: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/>',
+  printer: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+  nas: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6M12 17h.01"/>',
+  computer: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/>',
+  unknown: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"/>',
+  modem: '<rect x="3" y="12" width="18" height="7" rx="2"/><path d="M7 15.5h.01M11 15.5h.01M17 12V5"/>',
+  ap: '<circle cx="12" cy="15" r="2"/><path d="M8.5 11.5a5 5 0 0 1 7 0M5.5 8.5a9 9 0 0 1 13 0"/>',
+  patch: '<rect x="2" y="8" width="20" height="8" rx="1"/><path d="M5 12h2M9 12h2M13 12h2M17 12h2"/>',
+  nvr: '<rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="8" cy="12" r="2"/><path d="M14 11h4M14 13h4"/>',
+  ups: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M13 7l-3 5h4l-3 5"/>',
+  server: '<rect x="4" y="3" width="16" height="7" rx="1.5"/><rect x="4" y="14" width="16" height="7" rx="1.5"/><path d="M8 6.5h.01M8 17.5h.01"/>',
+  other: '<rect x="4" y="6" width="16" height="12" rx="2"/>'
+};
+const CAT_COLOR = { router: '#00A884', switch: '#53BDEB', ap: '#53BDEB', modem: '#00A884', camera: '#E36B5A', iot: '#F2A93B', media: '#8E7CC3', printer: '#7C8B95', nas: '#3B82C4', nvr: '#E36B5A', computer: '#2D9C9C', phone: '#5B8DEF', ups: '#C9A227', server: '#3B82C4', patch: '#7C8B95', unknown: '#AEBAC1', other: '#AEBAC1' };
+function catIcon(type, size = 22, color = '#fff') {
+  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (CAT_ICON[type] || CAT_ICON.other) + '</svg>';
+}
+function avatar(type, size = 44) {
+  return '<span class="av" style="width:' + size + 'px;height:' + size + 'px;background:' + (CAT_COLOR[type] || '#AEBAC1') + '">' + catIcon(type, Math.round(size / 2)) + '</span>';
+}
+const CAT_LABEL = { router: 'נתב', switch: 'סוויץ\' / נקודת גישה', camera: 'מצלמות', iot: 'בית חכם', media: 'טלוויזיה / מדיה', printer: 'מדפסות', nas: 'אחסון', computer: 'מחשבים', phone: 'טלפונים / טאבלטים', unknown: 'לא מזוהים' };
+
+function renderNet(r) {
+  const el = $('#d-net');
+  if (!el) return;
+  if (!r || !r.ok) {
+    el.innerHTML = '<div class="card-top"><div class="card-title">' + catIcon('router', 22, '#00A884') + 'מי מחובר עכשיו לרשת</div>' + badge('off', 'סורק…') + '</div><div class="lines">סורק את הרשת הביתית. זה לוקח כמה שניות.</div>';
+    return;
+  }
+  const d = r.data;
+  const chips = Object.keys(CAT_LABEL).filter((k) => d.counts[k]).map((k) =>
+    '<a class="chip" href="#/cabinet">' + avatar(k, 26) + '<span>' + CAT_LABEL[k] + '</span><b>' + d.counts[k] + '</b></a>').join('');
+  el.innerHTML = '<div class="card-top"><div class="card-title">' + catIcon('router', 22, '#00A884') + 'מי מחובר עכשיו לרשת</div><span class="small">נסרק ' + timeAgo(d.scannedAt) + '</span></div>' +
+    '<div class="stats"><div class="stat"><b>' + d.total + '</b><span>מכשירים מחוברים</span></div>' +
+    (d.router ? '<div class="stat"><b style="font-size:18px;line-height:1.4">' + esc(d.router.name || d.router.model || 'נתב') + '</b><span>הנתב · <span class="mono">' + esc(d.router.ip) + '</span></span></div>' : '') + '</div>' +
+    '<div class="chips">' + chips + '</div><a href="#/cabinet">לארון התקשורת ←</a>';
+}
+
+// ---------- ארון התקשורת ----------
+async function cabinetPage(main, force) {
+  S.cabFilter = S.cabFilter || 'all';
+  main.innerHTML = '<div class="head"><div><h1>ארון התקשורת</h1><div class="sub" id="cab-sub">סורק את הרשת הביתית…</div></div>' +
+    '<div class="row"><button class="btn" data-act="cab-scan">סרוק שוב</button><button class="btn primary" data-act="cab-add">+ הוסף ציוד לארון</button></div></div>' +
+    '<div class="cab-layout"><section class="card rack-card"><div class="card-top"><h2 style="margin:0">הארון שלי</h2><span class="small" id="rack-count"></span></div><div class="rack" id="rack"><div class="empty" style="color:#C9D1D6">טוען…</div></div>' +
+    '<div class="small">סוויץ\' רגיל (לא מנוהל), פאנל ניתוב ואל-פסק לא נראים ברשת, אז מוסיפים אותם כאן ידנית.</div></section>' +
+    '<div class="cab-main"><section class="card" id="cab-router"><div class="empty">מזהה את הנתב…</div></section>' +
+    '<section class="card" id="map-card"><h2>מפת הבית והרשת</h2><div class="empty">סורק…</div></section>' +
+    '<section class="card"><div class="cat-tiles" id="cat-tiles"></div></section>' +
+    '<section class="card"><div class="card-top"><h2 style="margin:0">מכשירים ברשת</h2><input class="i" id="dev-filter" placeholder="חיפוש לפי שם, IP או יצרן…" style="height:38px;width:240px;border-radius:20px"></div><div id="dev-list"><div class="empty">סורק… (כ-10 שניות בפעם הראשונה)</div></div></section></div></div>';
+  $('#dev-filter').addEventListener('input', () => renderDevList());
+  const tok = S.token;
+  try {
+    const [cab, rooms] = await Promise.all([api('GET', '/api/cabinet'), api('GET', '/api/rooms')]);
+    if (tok !== S.token) return;
+    S.cab = cab;
+    S.rooms = rooms;
+    renderRack();
+  } catch (e) { toast(e.message, true); }
+  try {
+    const net = await api('GET', '/api/network' + (force ? '?refresh=1' : ''));
+    if (tok !== S.token) return;
+    S.net = net;
+    $('#cab-sub').innerHTML = net.devices.length + ' מכשירים מחוברים ברשת <span class="mono">' + esc(net.subnets.join(', ')) + '</span> · נסרק ' + timeAgo(net.scannedAt);
+    renderRack();
+    renderRouter();
+    renderMap();
+    renderCatTiles();
+    renderDevList();
+  } catch (e) {
+    if (tok === S.token) $('#dev-list').innerHTML = '<div class="err">' + esc(e.message) + '</div>';
+  }
+}
+
+function renderRouter() {
+  const r = S.net.router;
+  const el = $('#cab-router');
+  if (!r) { el.innerHTML = '<h2>הנתב</h2><div class="lines">לא זוהה נתב. ייתכן שהמחשב מחובר דרך רשת אחרת.</div>'; return; }
+  el.innerHTML = '<div class="dev-row" style="border:none;padding:0">' + avatar('router', 56) +
+    '<div><div style="font-size:18px;font-weight:700">' + esc(r.name || 'הנתב שלך') + '</div>' +
+    '<div class="small">' + esc([r.vendor, r.model].filter(Boolean).join(' · ') || 'היצרן לא מפרסם את הדגם') + '</div></div>' +
+    '<div style="text-align:left"><div class="mono">' + esc(r.ip) + '</div><a href="http://' + esc(r.ip) + '" target="_blank" rel="noopener">ממשק הנתב ↗</a></div></div>';
+}
+
+function renderCatTiles() {
+  const c = S.net.counts;
+  const tiles = [['all', 'הכול', S.net.devices.length]].concat(Object.keys(CAT_LABEL).map((k) => [k, CAT_LABEL[k], c[k] || 0]));
+  $('#cat-tiles').innerHTML = tiles.map(([k, label, n]) =>
+    '<button class="cat' + (S.cabFilter === k ? ' sel' : '') + (n || k === 'all' ? '' : ' zero') + '" data-act="cab-filter" data-cat="' + k + '">' +
+    (k === 'all' ? '<span class="av" style="width:34px;height:34px;background:#54656F">' + catIcon('switch', 17) + '</span>' : avatar(k, 34)) +
+    '<b>' + n + '</b><span>' + label + '</span></button>').join('');
+}
+
+function renderDevList() {
+  if (!S.net) return;
+  const q = ($('#dev-filter') ? $('#dev-filter').value : '').trim().toLowerCase();
+  const list = S.net.devices.filter((d) => (S.cabFilter === 'all' || d.category === S.cabFilter) &&
+    (!q || [d.name, d.ip, d.mac, d.vendor, d.model, d.hostname].join(' ').toLowerCase().includes(q)));
+  $('#dev-list').innerHTML = list.length ? list.map((d) =>
+    '<div class="dev-row">' + avatar(d.category) +
+    '<div style="min-width:0"><div class="dev-name">' + esc(d.name || 'מכשיר ללא שם') + (d.self ? ' <span class="badge ok">המחשב הזה</span>' : '') + (d.gateway ? ' <span class="badge ok">נתב</span>' : '') + '</div>' +
+    '<div class="small">' + esc([d.categoryLabel, d.vendor, d.model].filter(Boolean).join(' · ')) + (d.randomMac ? ' · כתובת MAC פרטית' : '') + '</div>' +
+    '<div class="seen">' + d.seenBy.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div></div>' +
+    '<div class="dev-side"><div class="mono">' + esc(d.ip) + '</div><div class="small mono">' + esc(d.mac || '') + '</div>' +
+    '<div class="row" style="gap:6px;justify-content:flex-end"><button class="btn sm primary" data-act="dev-connect" data-ip="' + esc(d.ip) + '">התחבר</button>' +
+    (d.mac ? '<button class="btn sm" data-act="dev-edit" data-mac="' + esc(d.mac) + '">שם וסוג</button>' : '') + '</div></div></div>').join('')
+    : '<div class="empty">אין מכשירים בקטגוריה הזו.</div>';
+}
+
+function renderRack() {
+  const items = (S.cab && S.cab.items) || [];
+  const online = new Set(S.net ? S.net.devices.map((d) => d.ip) : []);
+  $('#rack-count').textContent = items.length ? items.length + ' יחידות' : '';
+  $('#rack').innerHTML = items.length ? items.map((it, i) => {
+    const st = !it.ip ? '' : !S.net ? '<span class="led"></span>' : online.has(it.ip) ? '<span class="led on" title="מחובר"></span>' : '<span class="led off" title="לא נראה ברשת"></span>';
+    return '<div class="ru">' + avatar(it.type, 36) +
+      '<div style="min-width:0"><div class="ru-name">' + esc(it.name) + '</div><div class="ru-sub">' + esc([S.cab.types[it.type], it.model, it.ports ? it.ports + ' פורטים' : ''].filter(Boolean).join(' · ')) + '</div>' +
+      (it.ip ? '<div class="ru-sub mono">' + esc(it.ip) + '</div>' : '') + (it.notes ? '<div class="ru-sub">' + esc(it.notes) + '</div>' : '') + '</div>' +
+      '<div class="ru-side">' + st + '<div class="ru-btns">' +
+      '<button class="ru-btn" data-act="rack-move" data-id="' + it.id + '" data-dir="up" aria-label="הזז למעלה"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
+      '<button class="ru-btn" data-act="rack-move" data-id="' + it.id + '" data-dir="down" aria-label="הזז למטה"' + (i === items.length - 1 ? ' disabled' : '') + '>▼</button>' +
+      '<button class="ru-btn" data-act="rack-del" data-id="' + it.id + '" aria-label="הסר">✕</button></div></div></div>';
+  }).join('') : '<div class="rack-empty">הארון ריק.<br>הוסף את הנתב, הסוויץ\', ה-NAS ושאר הציוד שלך.</div>';
+}
+
+function modalForm(title, inner, formName) {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><h3>' + esc(title) + '</h3><form data-form="' + formName + '" class="form-col">' + inner +
+    '<div class="row"><button class="btn primary">שמור</button><button type="button" class="btn" data-close>ביטול</button></div></form></div>';
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
+  document.body.appendChild(bg);
+  const f = $('input,select', bg);
+  if (f) f.focus();
+}
+
+// ---------- מפת הבית והרשת ----------
+function mapLayout() {
+  const devs = S.net.devices;
+  const router = devs.find((d) => d.gateway);
+  const cats = Object.keys(CAT_LABEL).filter((k) => k !== 'router' && devs.some((d) => d.category === k && !d.gateway));
+  const nodes = [];
+  const links = [];
+  const catPos = {};
+  const n = Math.max(cats.length, 1);
+  cats.forEach((k, i) => {
+    const a = (-90 + (i + 0.5) * 360 / n) * Math.PI / 180;
+    const cx = Math.cos(a) * 165;
+    const cy = Math.sin(a) * 165;
+    catPos[k] = { x: cx, y: cy, a };
+    links.push([0, 0, cx, cy, k]);
+    const list = devs.filter((d) => d.category === k && !d.gateway);
+    const span = Math.min((360 / n) * 0.86, list.length * 17) * Math.PI / 180;
+    list.forEach((d, j) => {
+      const t = list.length === 1 ? 0 : (j / (list.length - 1) - 0.5) * span;
+      const r = 300 + (j % 2) * 46;
+      const x = Math.cos(a + t) * r;
+      const y = Math.sin(a + t) * r;
+      nodes.push({ d, x, y, k });
+      links.push([cx, cy, x, y, k]);
+    });
+  });
+  return { router, cats, catPos, nodes, links };
+}
+
+function bboxFor(points, pad) {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
+  const size = Math.max(x1 - x0, y1 - y0);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  return [cx - size / 2, cy - size / 2, size, size];
+}
+
+function svgIcon(type, x, y, size, color) {
+  const s = size / 24;
+  return '<g transform="translate(' + (x - size / 2) + ',' + (y - size / 2) + ') scale(' + s + ')" fill="none" stroke="' + (color || '#fff') + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none">' + (CAT_ICON[type] || CAT_ICON.other) + '</g>';
+}
+
+function shortName(t, n) { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; }
+
+function renderMap() {
+  const el = $('#map-card');
+  if (!el || !S.net) return;
+  S.map = S.map || { view: 'net', focus: null, sel: null };
+  const m = S.map;
+  el.innerHTML = '<div class="card-top"><h2 style="margin:0">מפת הבית והרשת</h2><div class="seg" role="tablist">' +
+    '<button role="tab" class="' + (m.view === 'net' ? 'on' : '') + '" data-act="map-view" data-view="net">מפת רשת</button>' +
+    '<button role="tab" class="' + (m.view === 'home' ? 'on' : '') + '" data-act="map-view" data-view="home">מפת הבית</button></div></div>' +
+    '<div id="map-body"></div><div id="map-detail" class="map-detail"></div>';
+  if (m.view === 'net') renderNetMap(); else renderHomeMap();
+  renderMapDetail();
+}
+
+function renderNetMap() {
+  const m = S.map;
+  const L = mapLayout();
+  const focusPts = m.focus ? [[L.catPos[m.focus].x, L.catPos[m.focus].y]].concat(L.nodes.filter((n) => n.k === m.focus).map((n) => [n.x, n.y])) : null;
+  const vb = focusPts ? bboxFor(focusPts, 70) : [-420, -420, 840, 840];
+  const showLabels = !!m.focus || L.nodes.length <= 14;
+  const dim = (k) => (m.focus && k !== m.focus ? ' dim' : '');
+  let svg = '<svg class="netmap" viewBox="' + vb.join(' ') + '" role="img" aria-label="מפת הרשת: הנתב במרכז, סוגי המכשירים סביבו והמכשירים עצמם בחוץ">';
+  svg += L.links.map(([x1, y1, x2, y2, k]) => '<line class="ln' + dim(k) + '" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + (CAT_COLOR[k] || '#AEBAC1') + '"/>').join('');
+  // נתב במרכז
+  const rsel = L.router && m.sel === L.router.ip ? ' sel' : '';
+  svg += '<g class="nd router' + rsel + '" data-dev="' + (L.router ? esc(L.router.ip) : '') + '" tabindex="0"><circle r="46" fill="#00A884"/>' + svgIcon('router', 0, -6, 34) +
+    '<text y="30" class="t-in">נתב</text></g>';
+  // קטגוריות
+  L.cats.forEach((k) => {
+    const p = L.catPos[k];
+    const cnt = S.net.devices.filter((d) => d.category === k && !d.gateway).length;
+    svg += '<g class="nd cat' + dim(k) + (m.focus === k ? ' sel' : '') + '" data-cat="' + k + '" tabindex="0" transform="translate(' + p.x + ',' + p.y + ')">' +
+      '<circle r="34" fill="#fff" stroke="' + CAT_COLOR[k] + '" stroke-width="4"/>' + svgIcon(k, 0, -4, 26, CAT_COLOR[k]) +
+      '<circle cx="24" cy="-24" r="13" fill="' + CAT_COLOR[k] + '"/><text x="24" y="-19.5" class="t-badge">' + cnt + '</text>' +
+      '<text y="52" class="t-cat">' + esc(CAT_LABEL[k]) + '</text></g>';
+  });
+  // מכשירים
+  L.nodes.forEach((n) => {
+    const sel = m.sel === n.d.ip ? ' sel' : '';
+    svg += '<g class="nd dev' + dim(n.k) + sel + '" data-dev="' + esc(n.d.ip) + '" tabindex="0" transform="translate(' + n.x + ',' + n.y + ')">' +
+      '<circle class="hit" r="26" fill="transparent"/><circle r="19" fill="' + CAT_COLOR[n.k] + '"/>' + svgIcon(n.k, 0, 0, 20) +
+      (showLabels || sel ? '<text y="35" class="t-dev">' + esc(shortName(n.d.name || n.d.ip, 13)) + '</text>' : '') + '</g>';
+  });
+  svg += '</svg>';
+  $('#map-body').innerHTML = '<div class="map-hint">' + (m.focus ? '<button class="btn sm" data-act="map-back">→ כל הרשת</button> <span>' + esc(CAT_LABEL[m.focus]) + '</span>' : 'גע בסוג כדי להתקרב, ובמכשיר כדי לראות פרטים') + '</div>' + svg;
+}
+
+function renderHomeMap() {
+  const devs = S.net.devices;
+  const rooms = S.rooms || [];
+  const chip = (d) => '<button class="room-dev' + (S.map.sel === d.ip ? ' sel' : '') + '" data-act="map-sel" data-ip="' + esc(d.ip) + '" title="' + esc(d.name || d.ip) + '">' +
+    avatar(d.category, 38) + '<span>' + esc(shortName(d.name || d.ip, 14)) + '</span></button>';
+  const roomHtml = (name, list, extra) => '<div class="room' + (extra || '') + '"><div class="room-name"><span>' + esc(name) + '</span>' +
+    (extra ? '' : '<button class="room-x" data-act="room-del" data-room="' + esc(name) + '" aria-label="מחק חדר">✕</button>') + '</div>' +
+    '<div class="room-devs">' + (list.length ? list.map(chip).join('') : '<span class="small">ריק</span>') + '</div></div>';
+  const unassigned = devs.filter((d) => !d.room || !rooms.includes(d.room));
+  $('#map-body').innerHTML = '<div class="map-hint">גע במכשיר כדי לראות פרטים. כדי לשייך מכשיר לחדר: "שם, סוג וחדר".</div>' +
+    '<div class="house"><div class="roof"></div><div class="rooms">' + rooms.map((r) => roomHtml(r, devs.filter((d) => d.room === r))).join('') +
+    '<button class="room add" data-act="room-add"><span>+ הוסף חדר</span></button></div></div>' +
+    (unassigned.length ? roomHtml('לא משויכים לחדר (' + unassigned.length + ')', unassigned, ' tray') : '');
+}
+
+function renderMapDetail() {
+  const el = $('#map-detail');
+  const d = S.map.sel && S.net.devices.find((x) => x.ip === S.map.sel);
+  if (!d) { el.innerHTML = ''; el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = '<div class="dev-row" style="border:none;padding:0">' + avatar(d.category, 52) +
+    '<div style="min-width:0"><div class="dev-name" style="font-size:17px">' + esc(d.name || 'מכשיר ללא שם') + '</div>' +
+    '<div class="small">' + esc([d.categoryLabel, d.vendor, d.model].filter(Boolean).join(' · ')) + '</div>' +
+    '<div class="small">חדר: <b>' + esc(d.room || 'לא משויך') + '</b></div></div>' +
+    '<button class="room-x" data-act="map-close" aria-label="סגור" style="align-self:flex-start">✕</button></div>' +
+    '<div class="tiles" style="margin-top:4px"><div class="tile"><span class="small">כתובת IP</span><b class="mono" style="font-size:15px">' + esc(d.ip) + '</b></div>' +
+    '<div class="tile"><span class="small">MAC</span><b class="mono" style="font-size:13px">' + esc(d.mac || '—') + '</b></div></div>' +
+    '<div class="seen">' + d.seenBy.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' +
+    '<div class="row"><button class="btn primary sm" data-act="dev-connect" data-ip="' + esc(d.ip) + '">התחבר</button>' + (d.mac ? '<button class="btn sm" data-act="dev-edit" data-mac="' + esc(d.mac) + '">שם, סוג וחדר</button>' : '') + '</div>';
+  if (window.innerWidth < 760) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+
+// ---------- התחברות למכשיר ----------
+const CONNECT_ICON = {
+  web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  rdp: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  vnc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 9l3 3-3 3M13 15h3"/>',
+  ssh: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>',
+  smb: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  rtsp: '<path d="M3 8h12v8H3z"/><path d="M15 11l6-3v8l-6-3"/>'
+};
+function isHomeNetwork() {
+  const h = location.hostname;
+  return h === 'localhost' || h === '127.0.0.1' || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) || location.protocol === 'file:';
+}
+async function connectModal(ip) {
+  const d = (S.net && S.net.devices.find((x) => x.ip === ip)) || { ip, name: ip, category: 'unknown' };
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><div class="dev-row" style="border:none;padding:0">' + avatar(d.category, 48) +
+    '<div><h3>התחברות ל' + esc(d.name || d.ip) + '</h3><div class="small mono">' + esc(d.ip) + '</div></div></div>' +
+    '<div id="cx-body"><div class="empty">בודק אילו דרכי חיבור פתוחות במכשיר…</div></div>' +
+    '<button type="button" class="btn" data-close>סגור</button></div>';
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
+  document.body.appendChild(bg);
+  const body = $('#cx-body', bg);
+  let r;
+  try { r = await api('GET', '/api/network/' + encodeURIComponent(ip) + '/connect'); } catch (e) { body.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; return; }
+  const icon = (k) => '<span class="av" style="width:40px;height:40px;background:var(--accent-soft)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#008069" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (CONNECT_ICON[k] || CONNECT_ICON.web) + '</svg></span>';
+  const item = (o) => {
+    const sub = '<span class="small mono" dir="ltr" style="display:block;text-align:right">' + esc(o.url || o.copy || ('פורט ' + o.port)) + '</span>' + (o.hint ? '<span class="small" style="display:block">' + esc(o.hint) + '</span>' : '');
+    if (o.download) return '<a class="cx" href="' + esc(o.download) + '" download>' + icon(o.kind) + '<span><b>' + esc(o.label) + '</b>' + sub + '</span><span class="cx-go">הורד ופתח</span></a>';
+    if (o.url) return '<a class="cx" href="' + esc(o.url) + '" target="_blank" rel="noopener">' + icon(o.kind) + '<span><b>' + esc(o.label) + '</b>' + sub + '</span><span class="cx-go">פתח ↗</span></a>' +
+      (o.copy ? '<button class="cx cx-sub" data-act="cx-copy" data-copy="' + esc(o.copy) + '"><span></span><span class="small">או העתק את הפקודה: <span class="mono">' + esc(o.copy) + '</span></span><span class="cx-go">העתק</span></button>' : '');
+    return '<button class="cx" data-act="cx-copy" data-copy="' + esc(o.copy) + '">' + icon(o.kind) + '<span><b>' + esc(o.label) + '</b>' + sub + '</span><span class="cx-go">העתק</span></button>';
+  };
+  body.innerHTML = (r.options.length ? '<div class="cx-list">' + r.options.map(item).join('') + '</div>'
+    : '<div class="lines">המכשיר לא פותח אף דרך חיבור מוכרת (ממשק ווב, שולחן עבודה מרוחק, SSH, תיקיות משותפות או וידאו).<br>' +
+      (['iot', 'media', 'phone'].includes(r.category) ? 'מכשירי בית חכם, טלוויזיות וטלפונים נשלטים בדרך כלל רק מהאפליקציה של היצרן.' : 'אם זה מחשב Windows – הפעל בו "שולחן עבודה מרוחק" בהגדרות.') + '</div>') +
+    (isHomeNetwork() ? '' : '<div class="banner info" style="margin-top:10px"><div>אתה מחוץ לרשת הביתית. כדי שהחיבורים יעבדו מבחוץ, הטלפון צריך להיות מחובר ל-Tailscale והשרת צריך לשתף את הרשת הביתית (Subnet router).</div></div>');
+}
+// ---------- גישה מרחוק ללוח הבקרה בלבד ----------
+async function loadRemoteAccess() {
+  const tok = S.token;
+  const el = $('#ra-card');
+  let st;
+  try { st = await api('GET', '/api/remote-access'); } catch (e) { if (tok === S.token) el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; return; }
+  if (tok !== S.token) return;
+  const opt = (mode, title, text, extra) => '<button class="choice' + (st.mode === mode ? ' sel' : '') + '" data-act="ra-set" data-mode="' + mode + '"' + (st.available ? '' : ' disabled') + '>' +
+    '<span class="radio"></span><span><b>' + title + '</b>' + (extra || '') + '<span class="small" style="display:block;margin-top:2px">' + text + '</span></span></button>';
+  el.innerHTML = '<div class="card-top"><h2 style="margin:0">גישה מרחוק לתוכנה בלבד</h2>' + (st.mode && st.mode !== 'off' ? badge('ok', 'פעיל') : badge('off', 'כבוי')) + '</div>' +
+    '<div class="lines">נכנסים ללוח הבקרה מכל מקום ורואים מי מחובר לרשת בבית, מצב השירותים והמחשבים. <b>אין גישה לקבצים או לשולחן העבודה של המחשב</b> – רק לתוכנה, עם הסיסמה שלה.</div>' +
+    (st.available ? '' : '<div class="err">' + esc(st.reason) + '</div>') +
+    '<div class="choices">' +
+    opt('off', 'כבוי', 'אפשר להיכנס רק מהבית.') +
+    opt('tailnet', 'רק מהמכשירים שלי', 'צריך אפליקציית Tailscale בטלפון. הכי בטוח – אף אחד אחר לא רואה את הכתובת.', ' <span class="badge ok">מומלץ</span>') +
+    opt('public', 'מכל דפדפן, עם סיסמה', 'בלי אפליקציה – כתובת https שנפתחת מכל טלפון או מחשב. מוגן בסיסמת התוכנה.') +
+    '</div>' +
+    (st.url ? '<div class="url-box"><span class="small">הכתובת שלך:</span><a class="mono" href="' + esc(st.url) + '" target="_blank" rel="noopener">' + esc(st.url) + '</a><button class="btn sm" data-act="ra-copy" data-url="' + esc(st.url) + '">העתק</button></div>' : '');
+}
+
+// ---------- פעולות ----------
+const actions = {
+  async logout() {
+    await api('POST', '/api/logout', {});
+    S.session.loggedIn = false;
+    showAuth();
+  },
+  refresh() { route(); },
+  more() { const sh = $('#sheet'); sh.hidden = !sh.hidden; },
+  async 'ag-toggle'(el) {
+    const on = el.dataset.on === '1';
+    if (!on && !(await confirmBox('להשבית את חסימת הפרסומות?', 'כל המכשירים בבית יראו שוב פרסומות ואתרי מעקב עד שתפעיל מחדש.', 'השבת'))) return;
+    await api('POST', '/api/adguard/protection', { enabled: on });
+    toast(on ? 'החסימה הופעלה' : 'החסימה הושבתה');
+    route();
+  },
+  'ports-refresh'() { clearTimers(); S.token++; ports($('#main'), true); },
+  async 'port-toggle'(el) {
+    const enabled = el.dataset.on === '1';
+    await api('POST', '/api/ports/toggle', { externalPort: Number(el.dataset.port), protocol: el.dataset.proto, enabled });
+    toast(enabled ? 'הפורט נפתח' : 'הפורט נסגר');
+    route();
+  },
+  async 'port-del'(el) {
+    if (!(await confirmBox('למחוק את הכלל?', 'פורט ' + el.dataset.port + ' (' + el.dataset.proto + ') ייסגר ויימחק מהנתב.', 'מחק'))) return;
+    await api('POST', '/api/ports/delete', { externalPort: Number(el.dataset.port), protocol: el.dataset.proto });
+    toast('הכלל נמחק');
+    route();
+  },
+  'pc-pick'(el) {
+    S.pc = el.dataset.id;
+    S.procFilter = '';
+    const f = $('#proc-filter');
+    if (f) f.value = '';
+    renderPcList();
+    startPc();
+  },
+  'pc-add'() { addPcModal(); },
+  async 'pc-remove'() {
+    const c = S.computers.find((x) => x.id === S.pc);
+    if (!(await confirmBox('להסיר את ' + c.name + '?', 'המחשב יוסר מהרשימה בלבד. התוכנה עליו תמשיך לרוץ.', 'הסר'))) return;
+    await api('DELETE', '/api/computers/' + encodeURIComponent(S.pc));
+    S.pc = 'local';
+    route();
+  },
+  async 'pc-power'(el) {
+    const a = el.dataset.action;
+    const c = S.computers.find((x) => x.id === S.pc);
+    if (a !== 'cancel') {
+      const label = a === 'restart' ? 'להפעיל מחדש' : 'לכבות';
+      if (!(await confirmBox(label + ' את ' + c.name + '?', 'הפעולה תתבצע בעוד 30 שניות. עבודה שלא נשמרה תאבד. אפשר לבטל עם "בטל כיבוי".' + (c.local ? ' שים לב: זה המחשב שמריץ את השרת – הלוח יתנתק.' : ''), a === 'restart' ? 'הפעל מחדש' : 'כבה'))) return;
+    }
+    await api('POST', '/api/computers/' + encodeURIComponent(S.pc) + '/power', { action: a });
+    toast(a === 'cancel' ? 'בוטל' : 'הפקודה נשלחה – בעוד 30 שניות');
+  },
+  async 'pc-wake'() {
+    await api('POST', '/api/computers/' + encodeURIComponent(S.pc) + '/wake', {});
+    toast('נשלחה פקודת הדלקה. אם המחשב תומך ב-Wake-on-LAN, הוא יעלה בעוד כדקה.');
+  },
+  async kill(el) {
+    const name = el.dataset.name;
+    if (!(await confirmBox('לסיים את ' + name + '?', 'התהליך ייסגר מיד. עבודה שלא נשמרה בתוכנה הזו תאבד.', 'סיים משימה'))) return;
+    el.disabled = true;
+    await api('POST', '/api/computers/' + encodeURIComponent(S.pc) + '/kill', { pid: Number(el.dataset.pid) });
+    toast(name + ' נסגר');
+  },
+  'dev-connect'(el) { connectModal(el.dataset.ip); },
+  async 'cx-copy'(el) {
+    try { await navigator.clipboard.writeText(el.dataset.copy); toast('הועתק: ' + el.dataset.copy); } catch { toast(el.dataset.copy); }
+  },
+  'map-view'(el) { S.map.view = el.dataset.view; S.map.focus = null; renderMap(); },
+  'map-back'() { S.map.focus = null; renderNetMap(); },
+  'map-sel'(el) { S.map.sel = el.dataset.ip; if (S.map.view === 'home') renderHomeMap(); else renderNetMap(); renderMapDetail(); },
+  'map-close'() { S.map.sel = null; renderMap(); },
+  'room-add'() { modalForm('חדר חדש', '<label class="f">שם החדר<input class="i" name="name" required maxlength="30" placeholder="חדר אורחים"></label>', 'room-add'); },
+  async 'room-del'(el) {
+    if (!(await confirmBox('למחוק את החדר "' + el.dataset.room + '"?', 'המכשירים שבו יעברו ל"לא משויכים".', 'מחק'))) return;
+    S.rooms = await api('DELETE', '/api/rooms/' + encodeURIComponent(el.dataset.room));
+    S.net = await api('GET', '/api/network');
+    renderMap();
+  },
+  async 'cab-scan'() { clearTimers(); S.token++; cabinetPage($('#main'), true); },
+  'cab-add'() {
+    const types = (S.cab && S.cab.types) || {};
+    modalForm('הוספת ציוד לארון',
+      '<label class="f">סוג<select class="i" name="type">' + Object.entries(types).map(([k, v]) => '<option value="' + k + '">' + esc(v) + '</option>').join('') + '</select></label>' +
+      '<label class="f">שם<input class="i" name="name" required maxlength="60" placeholder="סוויץ\' ראשי"></label>' +
+      '<label class="f">דגם<input class="i ltr" name="model" maxlength="60" placeholder="TP-Link TL-SG108"></label>' +
+      '<label class="f">כתובת IP (אם יש)<input class="i ltr" name="ip" maxlength="40" placeholder="192.168.1.2"></label>' +
+      '<label class="f">מספר פורטים<input class="i ltr" name="ports" type="number" min="0" max="96"></label>' +
+      '<label class="f">הערה<input class="i" name="notes" maxlength="200" placeholder="מדף עליון, מחובר ל-UPS"></label>', 'rack-add');
+  },
+  'cab-filter'(el) { S.cabFilter = el.dataset.cat; renderCatTiles(); renderDevList(); },
+  async 'rack-move'(el) { await api('POST', '/api/cabinet/' + el.dataset.id + '/move', { dir: el.dataset.dir }); S.cab = await api('GET', '/api/cabinet'); renderRack(); },
+  async 'rack-del'(el) {
+    const it = S.cab.items.find((x) => x.id === el.dataset.id);
+    if (!(await confirmBox('להסיר את ' + it.name + ' מהארון?', 'הפריט יוסר מהרשימה בלבד.', 'הסר'))) return;
+    await api('DELETE', '/api/cabinet/' + el.dataset.id);
+    S.cab = await api('GET', '/api/cabinet');
+    renderRack();
+  },
+  'dev-edit'(el) {
+    const d = S.net.devices.find((x) => x.mac === el.dataset.mac);
+    S.editMac = d.mac;
+    modalForm('שם וסוג למכשיר',
+      '<p>' + esc(d.ip) + ' · <span class="mono">' + esc(d.mac) + '</span></p>' +
+      '<label class="f">שם<input class="i" name="name" maxlength="60" value="' + esc(d.labeled || d.name ? d.name : '') + '" placeholder="מצלמת כניסה"></label>' +
+      '<label class="f">סוג<select class="i" name="type">' + Object.entries(S.net.categories).map(([k, v]) => '<option value="' + k + '"' + (k === d.category ? ' selected' : '') + '>' + esc(v) + '</option>').join('') + '</select></label>' +
+      '<label class="f">חדר<select class="i" name="room"><option value="">ללא חדר</option>' + (S.rooms || []).map((r) => '<option' + (r === d.room ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></label>', 'dev-label');
+  },
+  async 'ra-set'(el) {
+    const mode = el.dataset.mode;
+    if (mode === 'public' && !(await confirmBox('לפתוח גישה מכל דפדפן?', 'כל מי שיש לו את הכתובת יגיע למסך הכניסה של התוכנה. ודא שהסיסמה שלך חזקה (לפחות 12 תווים). לא תהיה גישה לקבצים או לשולחן העבודה – רק ללוח הבקרה.', 'הפעל', false))) return;
+    el.disabled = true;
+    try {
+      await api('POST', '/api/remote-access', { mode });
+      toast(mode === 'off' ? 'הגישה מרחוק כובתה' : 'הגישה מרחוק הופעלה');
+    } catch (e) {
+      if (e.data && e.data.approveUrl) {
+        const bg = document.createElement('div');
+        bg.className = 'modal-bg';
+        bg.innerHTML = '<div class="modal"><h3>צריך אישור חד-פעמי</h3><p>' + esc(e.message) + '</p><a class="btn primary" href="' + esc(e.data.approveUrl) + '" target="_blank" rel="noopener">פתח את דף האישור ↗</a><button class="btn" data-close>סגור</button></div>';
+        bg.addEventListener('click', (ev) => { if (ev.target === bg || ev.target.closest('[data-close]')) bg.remove(); });
+        document.body.appendChild(bg);
+      } else throw e;
+    }
+    loadRemoteAccess();
+  },
+  async 'ra-copy'(el) {
+    try { await navigator.clipboard.writeText(el.dataset.url); toast('הכתובת הועתקה'); } catch { toast(el.dataset.url); }
+  },
+  async 'copy-token'() {
+    const v = $('#agent-token').value;
+    try { await navigator.clipboard.writeText(v); toast('הקוד הועתק'); } catch { $('#agent-token').select(); toast('סמן והעתק ידנית (Ctrl+C)'); }
+  },
+  async 'rotate-token'() {
+    if (!(await confirmBox('ליצור קוד סוכן חדש?', 'מחשב ראשי שמחובר עם הקוד הישן יאבד את הגישה, ותצטרך לעדכן אותו שם.', 'צור קוד חדש'))) return;
+    const r = await api('POST', '/api/agent-token/rotate', {});
+    $('#agent-token').value = r.agentToken;
+    toast('נוצר קוד חדש');
+  }
+};
+
+const forms = {
+  async setup(f, d) {
+    if (d.password !== d.password2) throw new Error('הסיסמאות לא זהות');
+    await api('POST', '/api/setup', { password: d.password, name: d.name });
+    computeBase();
+    setUrl('settings', true);
+    boot();
+  },
+  async login(f, d) {
+    await api('POST', '/api/login', { password: d.password });
+    boot();
+  },
+  async 'port-add'(f, d) {
+    const ip = d.customIp.trim() || d.internalClient;
+    if (!ip) throw new Error('בחר מחשב או הקלד כתובת');
+    await api('POST', '/api/ports', {
+      name: d.name, externalPort: Number(d.externalPort), internalPort: Number(d.internalPort || d.externalPort),
+      internalClient: ip, protocol: d.protocol
+    });
+    toast('הפורט נפתח');
+    route();
+  },
+  async 'pc-add'(f, d) {
+    const c = await api('POST', '/api/computers', d);
+    f.closest('.modal-bg').remove();
+    toast(c.name + ' נוסף');
+    S.pc = c.id;
+    route();
+  },
+  async settings(f, d) {
+    const sec = f.dataset.section;
+    const body = sec === 'general' ? { name: d.name } : { [sec]: d };
+    await api('POST', '/api/settings', body);
+    if (sec === 'general') S.session.name = d.name;
+    toast('נשמר');
+    route();
+  },
+  async 'room-add'(f, d) {
+    S.rooms = await api('POST', '/api/rooms', { name: d.name });
+    f.closest('.modal-bg').remove();
+    renderMap();
+  },
+  async 'rack-add'(f, d) {
+    await api('POST', '/api/cabinet', d);
+    f.closest('.modal-bg').remove();
+    S.cab = await api('GET', '/api/cabinet');
+    renderRack();
+    toast('נוסף לארון');
+  },
+  async 'dev-label'(f, d) {
+    await api('POST', '/api/network/label', { mac: S.editMac, name: d.name, type: d.type, room: d.room });
+    f.closest('.modal-bg').remove();
+    S.net = await api('GET', '/api/network');
+    renderMap();
+    renderCatTiles();
+    renderDevList();
+    toast('נשמר');
+  },
+  async password(f, d) {
+    await api('POST', '/api/password', d);
+    f.reset();
+    toast('הסיסמה הוחלפה');
+  }
+};
+
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el || !actions[el.dataset.act]) return;
+  e.preventDefault();
+  try { await actions[el.dataset.act](el); } catch (err) { toast(err.message, true); el.disabled = false; }
+});
+
+document.addEventListener('click', (e) => {
+  const g = e.target.closest && e.target.closest('svg.netmap [data-dev], svg.netmap [data-cat]');
+  if (!g || !S.map) return;
+  if (g.dataset.cat) { S.map.focus = S.map.focus === g.dataset.cat ? null : g.dataset.cat; renderNetMap(); return; }
+  if (g.dataset.dev) { S.map.sel = g.dataset.dev; renderNetMap(); renderMapDetail(); }
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('svg.netmap .nd')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+});
+
+document.addEventListener('submit', async (e) => {
+  const f = e.target.closest('form[data-form]');
+  if (!f) return;
+  e.preventDefault();
+  const btn = $('button:not([type=button])', f);
+  if (btn) btn.disabled = true;
+  try { await forms[f.dataset.form](f, formData(f)); } catch (err) { toast(err.message, true); } finally { if (btn && document.contains(btn)) btn.disabled = false; }
+});
+
+
+/* pilot overrides */
+/* פיילוט: הצגת הנתונים האמיתיים של המחשב של מי שפתח את הדף */
+(function () {
+  const D = window.__osmoDevice;
+
+  function deviceTiles() {
+    const t = [
+      ['מערכת הפעלה', D.os + (D.arch ? ' · \u2066' + D.arch + '\u2069' : '')],
+      ['מעבד', D.cores ? D.cores + ' ליבות' : 'לא זמין בדפדפן הזה'],
+      ['זיכרון', D.memGB ? (D.memGB >= 8 ? '\u20668 GB\u2069 ומעלה' : '\u2066' + D.memGB + ' GB\u2069') : 'לא זמין בדפדפן הזה'],
+      ['כרטיס מסך', D.gpu || 'לא זמין'],
+      ['מסך', D.screen],
+      ['דפדפן', D.browser],
+      ['רשת', (D.online ? 'מחובר' : 'לא מחובר') + (D.net ? ' · ' + D.net : '')],
+      ['חשמל', D.battery || 'לא זמין']
+    ];
+    return '<div class="tiles">' + t.map(([k, v]) =>
+      '<div class="tile"><span class="small">' + esc(k) + '</span><b style="font-size:16px;font-weight:700;display:block;margin-top:2px">' + esc(v) + '</b></div>').join('') + '</div>';
+  }
+
+  const limits = '<div class="banner info"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7CC4FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:2px"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>' +
+    '<div>אלה נתונים אמיתיים שהדפדפן שלך מסכים לחשוף. עומס מעבד בזמן אמת, דיסקים, תוכנות פתוחות וכתובת ברשת הביתית הדפדפן לא מורשה לראות. ' +
+    'את כל אלה, ועוד שליטה מלאה, Osmo Home Server מציג אחרי התקנה על המחשב.</div></div>';
+
+  // לוח בקרה: כרטיס "המחשב שלך" במקום כרטיס השרת לדוגמה
+  window.renderSys = function () {
+    const el = document.getElementById('d-sys');
+    if (!el) return;
+    el.innerHTML = '<div class="card-top"><h2 style="margin:0">המחשב שלך</h2>' +
+      '<span class="badge ok">זוהה עכשיו מהמחשב שלך</span></div>' + deviceTiles() + limits;
+  };
+
+  // מחשבים ברשת: המחשב של המבקר
+  const orig = window.renderPcInfo;
+  window.renderPcInfo = function (id, d, error) {
+    if (id !== 'local') return orig(id, d, error);
+    const dot = document.getElementById('dot-local');
+    if (dot) dot.className = 'dot';
+    document.getElementById('pc-info').innerHTML =
+      '<div class="card-top"><div><div style="font-size:20px;font-weight:800">המחשב שלך</div>' +
+      '<div class="small">' + esc(D.os) + ' · ' + esc(D.browser) + (D.tz ? ' · ' + esc(D.tz) : '') + '</div></div>' +
+      '<span class="badge ok">נתונים אמיתיים</span></div>' + deviceTiles() + limits;
+  };
+})();
+
+/* פיילוט: עמוד "איך מתקינים" */
+(function () {
+  const ZIP = 'https://github.com/osmomusic/osmo-home-server/archive/refs/heads/main.zip';
+  const REPO = 'https://github.com/osmomusic/osmo-home-server';
+  const step = (n, title, body) =>
+    '<div style="display:flex;gap:14px;align-items:flex-start"><div style="flex:none;width:32px;height:32px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center">' + n + '</div>' +
+    '<div><div style="font-weight:700;font-size:16px">' + title + '</div><div class="lines" style="margin-top:4px">' + body + '</div></div></div>';
+  const li = (t) => '<div style="display:flex;gap:10px;align-items:flex-start"><span class="dot" style="margin-top:8px"></span><span>' + t + '</span></div>';
+
+  window.installPage = function (main) {
+    main.innerHTML =
+      '<div class="head"><div><h1>רוצה לראות את הרשת שלך באמת?</h1>' +
+      '<div class="sub">הפיילוט מציג נתוני דוגמה ומה שהדפדפן מגלה. התמונה המלאה של הבית שלך מגיעה אחרי התקנה.</div></div>' +
+      '<a class="btn primary" href="' + ZIP + '">הורדת Osmo Home Server</a></div>' +
+
+      '<div class="banner info">' +
+      '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7CC4FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:2px"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>' +
+      '<div><strong>למה צריך להתקין?</strong> אתר אינטרנט לא יכול, ולא אמור, לראות מה קורה בתוך הרשת הביתית שלך. ' +
+      'Osmo Home Server רץ על מחשב אצלך בבית, ולכן הוא רואה את כל המכשירים, יכול לשלוט בהם, והמידע לא יוצא מהבית.</div></div>' +
+
+      '<div class="grid2">' +
+      '<section class="card"><h2>מה מקבלים אחרי ההתקנה</h2><div style="display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.6">' +
+      li('<b>מנהל משימות אמיתי</b> לכל מחשב בבית: אילו תוכנות פתוחות, כמה מעבד וזיכרון, וסגירה בלחיצה') +
+      li('<b>עומס מעבד, זיכרון ודיסקים</b> בזמן אמת, כולל כמה מקום נשאר') +
+      li('<b>חסימת פרסומות ותוכנות זדוניות</b> לכל הבית, ורשימה של מי פונה לאן (AdGuard Home)') +
+      li('<b>ענן קבצים פרטי</b>: גיבוי תמונות מהנייד, יומן ואנשי קשר, במקום Google Drive (Nextcloud)') +
+      li('<b>גישה מרחוק מוצפנת</b> מהטלפון, מכל מקום בעולם, בלי לפתוח פורטים (Tailscale)') +
+      li('<b>ארון התקשורת</b>: כל מי שמחובר לרשת – נתב, מצלמות, בית חכם, טלוויזיות, מדפסות וטלפונים – מזוהה אוטומטית') +
+      li('<b>מפת הבית והרשת</b>: נוגעים במכשיר על המפה ורואים מה הוא, איפה הוא בבית ואיך נכנסים אליו') +
+      li('<b>גישה מרחוק לתוכנה בלבד</b>: רואים מהטלפון מי מחובר בבית, בלי גישה למחשב עצמו') +
+      li('<b>שליטה בפורטים של הנתב</b>, עם אזהרות כשמשהו מסוכן') +
+      li('<b>הדלקה, כיבוי והפעלה מחדש</b> של מחשבים מרחוק, ושולחן עבודה מרוחק בלחיצה') +
+      '</div></section>' +
+
+      '<section class="card"><h2>מה צריך</h2><div style="display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.6">' +
+      li('מחשב <b>Windows 10 או 11</b> שנשאר דלוק בבית. הוא יהיה "השרת"') +
+      li('<b>Node.js</b> (חינם): <a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a>, גרסת LTS') +
+      li('לחסימת פרסומות: <b>AdGuard Home</b> (חינם)') +
+      li('לגישה מרחוק: <b>Tailscale</b> (חינם לשימוש ביתי), מותקן על השרת ועל הטלפון') +
+      li('לענן קבצים: <b>Docker Desktop + Nextcloud</b> (חינם, לא חובה בהתחלה)') +
+      '<div class="small" style="margin-top:4px">אפשר להתחיל רק עם השרת, ולהוסיף כל שירות מתי שרוצים. הלוח מראה מה חסר.</div>' +
+      '</div></section></div>' +
+
+      '<section class="card"><h2>התקנה ב-5 צעדים</h2><div style="display:flex;flex-direction:column;gap:18px">' +
+      step(1, 'מורידים', 'לוחצים על <a href="' + ZIP + '">הורדת Osmo Home Server</a> ומחלצים את הקובץ לתיקייה קבועה, למשל <span class="mono">C:\\OsmoHomeServer</span>.') +
+      step(2, 'מתקינים Node.js', 'מ-<a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a>, התקנה רגילה (Next, Next, Finish).') +
+      step(3, 'מפעילים', 'לחיצה כפולה על <b>start.bat</b>. הדפדפן נפתח על <span class="mono">http://localhost:8420</span>, ויוצרים סיסמת כניסה.') +
+      step(4, 'מחברים שירותים', 'בעמוד <b>הגדרות</b> מזינים את הכתובת של AdGuard ו-Nextcloud. Tailscale מזוהה לבד.') +
+      step(5, 'שיעלה לבד עם המחשב', 'קליק ימני על <b>install-autostart.bat</b>, ואז "הפעל כמנהל". מעכשיו השרת עולה בכל הדלקה של המחשב.') +
+      '</div></section>' +
+
+      '<div class="grid2">' +
+      '<section class="card"><h2>עוד מחשבים בבית?</h2><div class="lines">' +
+      'מתקינים את אותה תוכנה גם עליהם. בכל מחשב נכנסים ל<b>הגדרות</b> ומעתיקים את <b>קוד הסוכן</b>, ' +
+      'ואז בשרת הראשי: <b>מחשבים ברשת</b>, <b>הוסף מחשב</b>. מאותו רגע רואים ושולטים בכולם ממקום אחד, גם מהטלפון.</div></section>' +
+
+      '<section class="card"><h2>פרטיות ואבטחה</h2><div class="lines">' +
+      'כל המידע נשאר אצלך בבית. אין ענן חיצוני ואין שליחת נתונים אלינו. ' +
+      'הכניסה עם סיסמה, ובגישה מבחוץ משתמשים רק ב-Tailscale המוצפן, בלי לפתוח את השרת לאינטרנט. ' +
+      'הקוד פתוח לעיון ב-<a href="' + REPO + '" target="_blank" rel="noopener">GitHub</a>.</div></section>' +
+      '</div>';
+
+  };
+
+  // קישור להתקנה בהודעה על המחשב שלך
+  const origSys = window.renderSys;
+  window.renderSys = function (r) {
+    origSys(r);
+    const b = document.querySelector('#d-sys .banner > div');
+    if (b) b.insertAdjacentHTML('beforeend', ' <a href="#/install">איך מתקינים ←</a>');
+  };
+  const origPc = window.renderPcInfo;
+  window.renderPcInfo = function (id, d, e) {
+    origPc(id, d, e);
+    if (id !== 'local') return;
+    const b = document.querySelector('#pc-info .banner > div');
+    if (b) b.insertAdjacentHTML('beforeend', ' <a href="#/install">איך מתקינים ←</a>');
+  };
+})();
+
+boot();
+</script>
+</body>
+</html>
