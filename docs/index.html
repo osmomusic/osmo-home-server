@@ -142,7 +142,7 @@ td.num, th.num { text-align: left; direction: ltr; white-space: nowrap; }
 </style>
 </head>
 <body>
-<div class="demo-ribbon"><b>פיילוט Osmo Home Server</b> · "המחשב שלך" מציג נתונים אמיתיים מהמחשב שלך · שאר הנתונים לדוגמה ושום פעולה לא מתבצעת באמת</div>
+<div class="demo-ribbon"><b>פיילוט Osmo Home Server</b> · "המחשב שלך" מציג נתונים אמיתיים · שאר הנתונים לדוגמה · <a href="#/install" style="color:#3DDC84">לנתונים המלאים של הרשת שלך – מתקינים את השרת ←</a></div>
 <div id="app"><div class="boot">טוען…</div></div>
 <div id="toasts" aria-live="polite"></div>
 <script>
@@ -523,7 +523,8 @@ const PAGES = [
   ['remote', 'גישה מרחוק'],
   ['ports', 'פורטים בנתב'],
   ['computers', 'מחשבים ברשת'],
-  ['settings', 'הגדרות']
+  ['settings', 'הגדרות'],
+  ['install', 'איך מתקינים']
 ];
 
 function shell() {
@@ -546,7 +547,7 @@ function route() {
   const main = $('#main');
   if (!main) return;
   main.innerHTML = '<div class="empty">טוען…</div>';
-  ({ dashboard, adguard: adguardPage, remote, ports, computers: computersPage, settings })[page](main);
+  ({ dashboard, adguard: adguardPage, remote, ports, computers: computersPage, settings, install: window.installPage })[page](main);
 }
 window.addEventListener('hashchange', () => { if (S.session && S.session.loggedIn !== false) route(); });
 
@@ -1084,6 +1085,86 @@ document.addEventListener('submit', async (e) => {
       '<div class="card-top"><div><div style="font-size:20px;font-weight:800">המחשב שלך</div>' +
       '<div class="small">' + esc(D.os) + ' · ' + esc(D.browser) + (D.tz ? ' · ' + esc(D.tz) : '') + '</div></div>' +
       '<span class="badge ok">נתונים אמיתיים</span></div>' + deviceTiles() + limits;
+  };
+})();
+
+/* פיילוט: עמוד "איך מתקינים" */
+(function () {
+  const ZIP = 'https://github.com/osmomusic/osmo-home-server/archive/refs/heads/main.zip';
+  const REPO = 'https://github.com/osmomusic/osmo-home-server';
+  const step = (n, title, body) =>
+    '<div style="display:flex;gap:14px;align-items:flex-start"><div style="flex:none;width:32px;height:32px;border-radius:50%;background:var(--accent);color:#0A0D12;font-weight:800;display:flex;align-items:center;justify-content:center">' + n + '</div>' +
+    '<div><div style="font-weight:700;font-size:16px">' + title + '</div><div class="lines" style="margin-top:4px">' + body + '</div></div></div>';
+  const li = (t) => '<div style="display:flex;gap:10px;align-items:flex-start"><span class="dot" style="margin-top:8px"></span><span>' + t + '</span></div>';
+
+  window.installPage = function (main) {
+    main.innerHTML =
+      '<div class="head"><div><h1>רוצה לראות את הרשת שלך באמת?</h1>' +
+      '<div class="sub">הפיילוט מציג נתוני דוגמה ומה שהדפדפן מגלה. התמונה המלאה של הבית שלך מגיעה אחרי התקנה.</div></div>' +
+      '<a class="btn primary" href="' + ZIP + '">הורדת Osmo Home Server</a></div>' +
+
+      '<div class="banner info">' +
+      '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7CC4FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:2px"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>' +
+      '<div><strong>למה צריך להתקין?</strong> אתר אינטרנט לא יכול, ולא אמור, לראות מה קורה בתוך הרשת הביתית שלך. ' +
+      'Osmo Home Server רץ על מחשב אצלך בבית, ולכן הוא רואה את כל המכשירים, יכול לשלוט בהם, והמידע לא יוצא מהבית.</div></div>' +
+
+      '<div class="grid2">' +
+      '<section class="card"><h2>מה מקבלים אחרי ההתקנה</h2><div style="display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.6">' +
+      li('<b>מנהל משימות אמיתי</b> לכל מחשב בבית: אילו תוכנות פתוחות, כמה מעבד וזיכרון, וסגירה בלחיצה') +
+      li('<b>עומס מעבד, זיכרון ודיסקים</b> בזמן אמת, כולל כמה מקום נשאר') +
+      li('<b>חסימת פרסומות ותוכנות זדוניות</b> לכל הבית, ורשימה של מי פונה לאן (AdGuard Home)') +
+      li('<b>ענן קבצים פרטי</b>: גיבוי תמונות מהנייד, יומן ואנשי קשר, במקום Google Drive (Nextcloud)') +
+      li('<b>גישה מרחוק מוצפנת</b> מהטלפון, מכל מקום בעולם, בלי לפתוח פורטים (Tailscale)') +
+      li('<b>שליטה בפורטים של הנתב</b>, עם אזהרות כשמשהו מסוכן') +
+      li('<b>הדלקה, כיבוי והפעלה מחדש</b> של מחשבים מרחוק, ושולחן עבודה מרוחק בלחיצה') +
+      '</div></section>' +
+
+      '<section class="card"><h2>מה צריך</h2><div style="display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.6">' +
+      li('מחשב <b>Windows 10 או 11</b> שנשאר דלוק בבית. הוא יהיה "השרת"') +
+      li('<b>Node.js</b> (חינם): <a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a>, גרסת LTS') +
+      li('לחסימת פרסומות: <b>AdGuard Home</b> (חינם)') +
+      li('לגישה מרחוק: <b>Tailscale</b> (חינם לשימוש ביתי), מותקן על השרת ועל הטלפון') +
+      li('לענן קבצים: <b>Docker Desktop + Nextcloud</b> (חינם, לא חובה בהתחלה)') +
+      '<div class="small" style="margin-top:4px">אפשר להתחיל רק עם השרת, ולהוסיף כל שירות מתי שרוצים. הלוח מראה מה חסר.</div>' +
+      '</div></section></div>' +
+
+      '<section class="card"><h2>התקנה ב-5 צעדים</h2><div style="display:flex;flex-direction:column;gap:18px">' +
+      step(1, 'מורידים', 'לוחצים על <a href="' + ZIP + '">הורדת Osmo Home Server</a> ומחלצים את הקובץ לתיקייה קבועה, למשל <span class="mono">C:\\OsmoHomeServer</span>.') +
+      step(2, 'מתקינים Node.js', 'מ-<a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a>, התקנה רגילה (Next, Next, Finish).') +
+      step(3, 'מפעילים', 'לחיצה כפולה על <b>start.bat</b>. הדפדפן נפתח על <span class="mono">http://localhost:8420</span>, ויוצרים סיסמת כניסה.') +
+      step(4, 'מחברים שירותים', 'בעמוד <b>הגדרות</b> מזינים את הכתובת של AdGuard ו-Nextcloud. Tailscale מזוהה לבד.') +
+      step(5, 'שיעלה לבד עם המחשב', 'קליק ימני על <b>install-autostart.bat</b>, ואז "הפעל כמנהל". מעכשיו השרת עולה בכל הדלקה של המחשב.') +
+      '</div></section>' +
+
+      '<div class="grid2">' +
+      '<section class="card"><h2>עוד מחשבים בבית?</h2><div class="lines">' +
+      'מתקינים את אותה תוכנה גם עליהם. בכל מחשב נכנסים ל<b>הגדרות</b> ומעתיקים את <b>קוד הסוכן</b>, ' +
+      'ואז בשרת הראשי: <b>מחשבים ברשת</b>, <b>הוסף מחשב</b>. מאותו רגע רואים ושולטים בכולם ממקום אחד, גם מהטלפון.</div></section>' +
+
+      '<section class="card"><h2>פרטיות ואבטחה</h2><div class="lines">' +
+      'כל המידע נשאר אצלך בבית. אין ענן חיצוני ואין שליחת נתונים אלינו. ' +
+      'הכניסה עם סיסמה, ובגישה מבחוץ משתמשים רק ב-Tailscale המוצפן, בלי לפתוח את השרת לאינטרנט. ' +
+      'הקוד פתוח לעיון ב-<a href="' + REPO + '" target="_blank" rel="noopener">GitHub</a>.</div></section>' +
+      '</div>' +
+
+      '<section class="card" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap">' +
+      '<div><h2 style="margin:0">צריך עזרה בהתקנה?</h2><div class="lines">Osmo Softwares · <span dir="ltr">050-5788881</span></div></div>' +
+      '<div class="row"><a class="btn primary" href="' + ZIP + '">הורדה</a><a class="btn" href="' + REPO + '" target="_blank" rel="noopener">הקוד ב-GitHub ↗</a></div></section>';
+  };
+
+  // קישור להתקנה בהודעה על המחשב שלך
+  const origSys = window.renderSys;
+  window.renderSys = function (r) {
+    origSys(r);
+    const b = document.querySelector('#d-sys .banner > div');
+    if (b) b.insertAdjacentHTML('beforeend', ' <a href="#/install">איך מתקינים ←</a>');
+  };
+  const origPc = window.renderPcInfo;
+  window.renderPcInfo = function (id, d, e) {
+    origPc(id, d, e);
+    if (id !== 'local') return;
+    const b = document.querySelector('#pc-info .banner > div');
+    if (b) b.insertAdjacentHTML('beforeend', ' <a href="#/install">איך מתקינים ←</a>');
   };
 })();
 
