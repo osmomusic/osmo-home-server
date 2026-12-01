@@ -5,6 +5,8 @@
 
 פותח על ידי **Osmo Softwares**.
 
+**🖥️ הדגמה חיה:** https://osmomusic.github.io/osmo-home-server/
+
 ---
 
 ## מה צריך
