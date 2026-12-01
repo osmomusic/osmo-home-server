@@ -166,14 +166,36 @@ const PAGES = [
   ['settings', 'הגדרות']
 ];
 
+const TABS = [
+  ['dashboard', 'בית', '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'],
+  ['cabinet', 'ארון', '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 7h8M8 12h8M8 17h8"/>'],
+  ['computers', 'מחשבים', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'],
+  ['remote', 'מרחוק', '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>']
+];
+const tabIcon = (d) => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+
 function shell() {
-  app.innerHTML = '<div class="layout"><nav class="side" aria-label="תפריט">' +
+  app.innerHTML = '<div class="layout">' +
+    '<header class="topbar"><div class="logo" style="padding:0"><i>O</i>Osmo <span>Home</span></div><span class="tb-name">' + esc(S.session.name) + '</span></header>' +
+    '<nav class="side" aria-label="תפריט">' +
     '<div class="logo"><i>O</i>Osmo <span>Home</span></div><div class="nav">' +
     PAGES.map(([id, label]) => '<a href="#/' + id + '" data-nav="' + id + '">' + label + '</a>').join('') +
-    '</div><div class="spacer"></div><a class="ext" id="cloud-link" href="#" target="_blank" rel="noopener" hidden>פתח את הענן ↗</a>' +
+    '</div><div class="spacer"></div><a class="ext cloud-link" href="#" target="_blank" rel="noopener" hidden>פתח את הענן ↗</a>' +
     '<button class="btn sm" data-act="logout" style="margin:8px 10px 0">התנתק</button>' +
     '<div class="foot">Osmo Softwares · גרסה ' + esc(S.session.version) + '</div></nav>' +
-    '<main class="main" id="main"></main></div>';
+    '<main class="main" id="main"></main>' +
+    '<nav class="tabbar" aria-label="תפריט ראשי">' +
+    TABS.map(([id, label, icon]) => '<a href="#/' + id + '" data-tab="' + id + '"><span class="ti">' + tabIcon(icon) + '</span>' + label + '</a>').join('') +
+    '<button data-act="more" data-tab="more"><span class="ti">' + tabIcon('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>') + '</span>עוד</button></nav>' +
+    '<div class="sheet-bg" id="sheet" hidden><div class="sheet" role="dialog" aria-modal="true" aria-label="עוד"><div class="sheet-handle"></div>' +
+    PAGES.filter(([id]) => !TABS.find((t) => t[0] === id)).map(([id, label]) => '<a href="#/' + id + '" data-nav="' + id + '" class="sheet-item">' + label + '</a>').join('') +
+    '<a class="sheet-item cloud-link" href="#" target="_blank" rel="noopener" hidden>פתח את הענן ↗</a>' +
+    '<button class="sheet-item danger" data-act="logout">התנתק</button>' +
+    '<div class="small" style="text-align:center;padding:10px">Osmo Softwares · גרסה ' + esc(S.session.version) + '</div></div></div>' +
+    '</div>';
+  $('#sheet').addEventListener('click', (e) => {
+    if (e.target.id === 'sheet' || e.target.closest('.sheet-item')) $('#sheet').hidden = true;
+  });
 }
 
 function route() {
@@ -183,6 +205,11 @@ function route() {
   S.token++;
   S.page = page;
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page));
+  const inTabs = TABS.some((t) => t[0] === page);
+  document.querySelectorAll('[data-tab]').forEach((a) => a.classList.toggle('active', a.dataset.tab === page || (!inTabs && a.dataset.tab === 'more')));
+  const sh = $('#sheet');
+  if (sh) sh.hidden = true;
+  window.scrollTo(0, 0);
   const main = $('#main');
   if (!main) return;
   main.innerHTML = '<div class="empty">טוען…</div>';
@@ -215,8 +242,7 @@ async function loadOverview() {
   const okCount = [o.nextcloud.ok && o.nextcloud.data.configured, o.adguard.ok, o.tailscale.ok && o.tailscale.data.connected].filter(Boolean).length;
   $('#d-status').innerHTML = '<span class="pill" style="color:' + (okCount === 3 ? 'var(--ok)' : 'var(--warn)') + '"><span class="dot' + (okCount === 3 ? '' : ' bad') + '"></span>' +
     (okCount === 3 ? 'כל 3 השירותים פועלים · הרשת מוגנת' : okCount + ' מתוך 3 שירותים פועלים') + '</span>';
-  const cl = $('#cloud-link');
-  if (cl && o.nextcloud.ok && o.nextcloud.data.url) { cl.href = o.nextcloud.data.url; cl.hidden = false; }
+  if (o.nextcloud.ok && o.nextcloud.data.url) document.querySelectorAll('.cloud-link').forEach((cl) => { cl.href = o.nextcloud.data.url; cl.hidden = false; });
 }
 
 function cardHead(icon, title, badge) {
@@ -714,6 +740,7 @@ const actions = {
     showAuth();
   },
   refresh() { route(); },
+  more() { const sh = $('#sheet'); sh.hidden = !sh.hidden; },
   async 'ag-toggle'(el) {
     const on = el.dataset.on === '1';
     if (!on && !(await confirmBox('להשבית את חסימת הפרסומות?', 'כל המכשירים בבית יראו שוב פרסומות ואתרי מעקב עד שתפעיל מחדש.', 'השבת'))) return;
